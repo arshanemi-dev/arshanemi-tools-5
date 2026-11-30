@@ -112,7 +112,8 @@ function Check({ checked, onChange, label, disabled }) {
 // `oursColumns` ([{ id, name, ids: Set }] — one per ticked group, or null
 // before the groups load) splits the "Our Headers" column into one column
 // per group: "Our Headers (General)", "Our Headers (Meesho)"… each listing,
-// filtering, sorting and showing the mapped boxes of its own group only.
+// filtering, sorting and showing the mapped boxes of its own group only — in
+// the Mapped part, a row's own header shows in its group's column too.
 // Their ticks all share the OURS_ID key, so Mapped works the same.
 // `shownMarketplaceIds` (null = all) — the Market Places row's ticks: only
 // those marketplaces get a column (a header mapped in a hidden one still
@@ -208,8 +209,8 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
   const mergedMatches = ordered.filter((h) => isMerged(h)
     && inGroup(h) && rowMatches(h)
     && oursCols.every((oc) => {
-      const a = allowed(oc.key); // that column's filter (header names)
-      return !a || fromOurs(h).some((src) => oc.has(src) && a.has(src.name));
+      const a = allowed(oc.key); // that column's filter (header names) — the row's own header counts in its group's column
+      return !a || [h, ...fromOurs(h)].some((src) => oc.has(src) && a.has(src.name));
     })
     && columns.every((c, ci) => !colAllowed[ci] || (c.mapped.get(h.id) || []).some((s) => colAllowed[ci].has(s.label))));
   const mergedRows = sortCol
@@ -306,15 +307,30 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
       </Tag>
     );
   };
-  // A Mapped row's "Our Headers (<group>)" cell: that group's Our Headers
-  // mapped into it, × to unmap. Such a header isn't listed under Unmapped,
-  // so a click on its name ticks it here — for the toolbar's Edit / Delete.
+  // A Mapped row's "Our Headers (<group>)" cell: the row's own header when
+  // it is in that group (so every mapped header shows in its category's
+  // column — it's no longer listed under Unmapped), then that group's Our
+  // Headers mapped into it, × to unmap. A click on a name ticks that header
+  // — for the toolbar's Edit / Delete / Assign headers.
   const oursMappedCell = (h, oc) => {
+    const own = oc.has(h);
     const from = fromOurs(h).filter(oc.has);
     return (
       <td key={oc.key} className={`border border-divider px-1.5 py-1 align-top ${h.id === activeId ? 'bg-action-soft/40' : ''}`}>
-        {from.length ? (
+        {own || from.length ? (
           <div className="flex flex-wrap gap-1">
+            {own && (
+              <span className={`inline-flex max-w-full items-center rounded-md border px-1.5 py-0.5 text-[12px] font-medium text-foreground ${h.id === activeId ? 'border-action bg-action-soft font-semibold' : 'border-divider-light bg-card'}`}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(h.id === activeId ? null : h.id)}
+                  title={`${h.name} — this row’s header${oc.name ? `, in “${oc.name}”` : ''}. ${h.id === activeId ? 'Ticked; click to untick' : 'Click to tick it'}`}
+                  className="min-w-0 truncate text-left hover:underline"
+                >
+                  {h.name || 'Untitled'}
+                </button>
+              </span>
+            )}
             {from.map((src) => (
               <span key={src.id} className={`inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[12px] text-foreground ${src.id === activeId ? 'border-action bg-action-soft font-semibold' : 'border-link/30 bg-link/10'}`}>
                 <button
