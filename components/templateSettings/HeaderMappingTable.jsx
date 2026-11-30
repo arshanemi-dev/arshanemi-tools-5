@@ -85,7 +85,8 @@ function Check({ checked, onChange, label, disabled }) {
 // with every marketplace's mapped headers as boxes to its right (× unmaps
 // one). Below that, the Unmapped block lists — independently per column —
 // the Our Headers with no mapping yet and each marketplace's headers not
-// mapped to anything. Every column has the same spreadsheet-style filter the
+// mapped to anything. A header on screen in the Mapped part (as a row or as
+// a box) is never listed again under Unmapped. Every column has the same spreadsheet-style filter the
 // dashboard tables have (the funnel — search + tick the headers to keep,
 // several at once): the Our Header column offers every Our Header, a
 // marketplace column every header of that marketplace's sheets. Our Headers
@@ -175,6 +176,15 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
   // as soon as its columns are shown again.
   const isMerged = (h) => fromOurs(h).some((src) => oursCols.some((oc) => oc.has(src)))
     || columns.some((c) => (c.mapped.get(h.id) || []).length);
+  // Our Headers shown as a box in a Mapped row right now — merged into
+  // another Our Header (of a ticked category) in one of the columns on screen.
+  const inMappedBox = new Set(headers
+    .filter((r) => !groupFilter || groupFilter.has(r.id))
+    .flatMap((r) => fromOurs(r).filter((src) => src.id !== r.id && oursCols.some((oc) => oc.has(src))).map((src) => src.id)));
+  // In the Mapped part now — as a row or as a box. Such a header is never
+  // listed again under Unmapped; it comes back there once it's unmapped (×)
+  // or its columns are hidden.
+  const inMapped = (h) => isMerged(h) || inMappedBox.has(h.id);
   const mappedElsewhere = (h) => !isMerged(h) && isMergedAnywhere(h);
   const elsewhereTitle = (h) => {
     const where = [
@@ -186,7 +196,7 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
   // The Mapped / Unmapped counts above the table follow this view: the Our
   // Headers of the ticked Categories, Mapped by the columns on screen.
   const inGroupList = headers.filter((h) => !groupFilter || groupFilter.has(h.id));
-  const viewMappedCount = inGroupList.filter(isMerged).length;
+  const viewMappedCount = inGroupList.filter(inMapped).length;
   const viewTotal = inGroupList.length;
   useEffect(() => {
     onViewMapped?.({ mapped: viewMappedCount, total: viewTotal });
@@ -210,19 +220,19 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
       return sign * byText(x, y);
     })
     : mergedMatches;
-  const ourUnmapped = ordered.filter((h) => !isMerged(h) && ourShown(h));
+  const ourUnmapped = ordered.filter((h) => !inMapped(h) && ourShown(h));
   const colUnmapped = columns.map((c, ci) => {
     const list = c.unmapped.filter((o) => (!colAllowed[ci] || colAllowed[ci].has(o.label)) && matches(o.label, ourQuery));
     return sortCol?.id === c.id ? [...list].sort((a, b) => sign * byText(a.label, b.label)) : list;
   });
   const ourSortDir = ourSort === 'name-asc' ? 'asc' : ourSort === 'name-desc' ? 'desc' : null;
   const sortOur = (dir) => { setColSort(null); onOurSort(dir ? `name-${dir}` : DEFAULT_LIST_SORT); };
-  // Each Our Headers column's list to tick: every Our Header of its group,
-  // narrowed by its own filter, in its own sort order.
+  // Each Our Headers column's list to tick: the Our Headers of its group not
+  // already in the Mapped part, narrowed by its own filter, in its own order.
   const oursLists = oursCols.map((oc) => {
     const a = allowed(oc.key);
     const dir = oursSorts[oc.key];
-    const list = ordered.filter((h) => oc.has(h) && (!a || a.has(h.name)) && matches(h.name, ourQuery));
+    const list = ordered.filter((h) => oc.has(h) && !inMapped(h) && (!a || a.has(h.name)) && matches(h.name, ourQuery));
     return dir ? [...list].sort((x, y) => (dir === 'desc' ? -1 : 1) * byText(x.name, y.name)) : list;
   });
   const anyUnmapped = ourUnmapped.length > 0 || oursLists.some((l) => l.length) || colUnmapped.some((l) => l.length) || columns.some((c) => !c.total);
@@ -297,7 +307,8 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
     );
   };
   // A Mapped row's "Our Headers (<group>)" cell: that group's Our Headers
-  // mapped into it, × to unmap.
+  // mapped into it, × to unmap. Such a header isn't listed under Unmapped,
+  // so a click on its name ticks it here — for the toolbar's Edit / Delete.
   const oursMappedCell = (h, oc) => {
     const from = fromOurs(h).filter(oc.has);
     return (
@@ -305,8 +316,15 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
         {from.length ? (
           <div className="flex flex-wrap gap-1">
             {from.map((src) => (
-              <span key={src.id} className="inline-flex max-w-full items-center gap-1 rounded-md border border-link/30 bg-link/10 px-1.5 py-0.5 text-[12px] text-foreground">
-                <span className="min-w-0 truncate" title={src.name}>{src.name}</span>
+              <span key={src.id} className={`inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[12px] text-foreground ${src.id === activeId ? 'border-action bg-action-soft font-semibold' : 'border-link/30 bg-link/10'}`}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(src.id === activeId ? null : src.id)}
+                  title={src.id === activeId ? `${src.name} — ticked; click to untick` : `${src.name} — click to tick it (Edit / Delete in the toolbar)`}
+                  className="min-w-0 truncate text-left hover:underline"
+                >
+                  {src.name}
+                </button>
                 <button
                   type="button"
                   disabled={busy}
@@ -503,13 +521,17 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
                 {sectionRow('Unmapped')}
                 <tr>
                   <td className="border border-divider bg-background p-0 align-top">
-                    {tickedBar(activeHeader ? [{ key: activeHeader.id, label: activeHeader.name, onRemove: () => onSelect(null) }] : [])}
+                    {/* The ticked Our Header is pinned here only while it's an
+                        Unmapped one — a Mapped one is already marked up in the
+                        Mapped part (its row, or its box), never listed twice. */}
+                    {tickedBar(activeHeader && !inMapped(activeHeader) ? [{ key: activeHeader.id, label: activeHeader.name, onRemove: () => onSelect(null) }] : [])}
                     {scrollList(ourUnmapped.map((h) => ourCell(h, 'bg-background', true)), 'Every Our Header is mapped.')}
                   </td>
                   {oursCols.map((oc, oi) => (
                     <td key={oc.key} className="border border-divider p-0 align-top">
                       {tickedBar(oursTicked(oc))}
-                      {scrollList(oursLists[oi].map(oursPickItem), oc.ids && !oc.ids.size ? 'No headers in this group yet.' : 'Nothing matches the filter.')}
+                      {scrollList(oursLists[oi].map(oursPickItem), oc.ids && !oc.ids.size ? 'No headers in this group yet.'
+                        : !ordered.some((h) => oc.has(h) && !inMapped(h)) ? 'Every header here is mapped.' : 'Nothing matches the filter.')}
                     </td>
                   ))}
                   {columns.map((c, ci) => (

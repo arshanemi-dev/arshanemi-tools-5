@@ -13,16 +13,14 @@ const KIND_ICON = { general: Lock };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // A multi-select chip — a tick box inside, on = its headers are in the table.
-export function Chip({ active, mixed = false, onClick, icon: Icon, children, count }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={mixed ? 'mixed' : active}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors ${
-        active ? 'border-action bg-action text-white' : 'border-divider-light bg-background text-foreground hover:bg-card-hover'
-      }`}
-    >
+// `actions` (small icon buttons) sit inside the same box, hidden until the
+// chip is hovered or has focus (a tap on touch screens).
+export function Chip({ active, mixed = false, onClick, icon: Icon, children, count, actions = null }) {
+  const look = `rounded-full border text-[12px] font-semibold transition-colors ${
+    active ? 'border-action bg-action text-white' : 'border-divider-light bg-background text-foreground hover:bg-card-hover'
+  }`;
+  const inner = (
+    <>
       <span className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border ${active ? 'border-white bg-white text-action' : 'border-divider-light bg-background'}`}>
         {active && <Check size={10} strokeWidth={3} />}
         {!active && mixed && <span className="h-0.5 w-2 rounded bg-action" />}
@@ -30,15 +28,36 @@ export function Chip({ active, mixed = false, onClick, icon: Icon, children, cou
       {Icon && <Icon size={12} />}
       {children}
       <span className={`tabular-nums ${active ? 'text-white/80' : 'text-subtle'}`}>{count}</span>
-    </button>
+    </>
+  );
+  if (!actions) {
+    return (
+      <button type="button" onClick={onClick} aria-pressed={mixed ? 'mixed' : active} className={`inline-flex items-center gap-1.5 px-3 py-1 ${look}`}>
+        {inner}
+      </button>
+    );
+  }
+  return (
+    <span className={`group inline-flex items-center ${look}`}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={mixed ? 'mixed' : active}
+        className="inline-flex items-center gap-1.5 rounded-full py-1 pl-3 pr-3 focus:outline-none group-hover:pr-1.5 group-focus-within:pr-1.5"
+      >
+        {inner}
+      </button>
+      <span className="hidden items-center gap-0.5 pr-1 group-hover:inline-flex group-focus-within:inline-flex">{actions}</span>
+    </span>
   );
 }
 
 // A group name box (Add / Rename) — Enter or ✓ saves, Escape or × cancels.
+// ✓ and × sit inside the box.
 function NameBox({ initial = '', placeholder, onSave, onCancel }) {
   const [text, setText] = useState(initial);
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-0.5 rounded-full border border-accent bg-background py-0.5 pl-3 pr-1">
       <input
         autoFocus
         value={text}
@@ -47,10 +66,10 @@ function NameBox({ initial = '', placeholder, onSave, onCancel }) {
         onKeyDown={(e) => { if (e.key === 'Enter') onSave(text); if (e.key === 'Escape') onCancel(); }}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-40 rounded-full border border-accent bg-background px-3 py-1 text-[12px] text-foreground focus:outline-none"
+        className="w-36 bg-transparent py-0.5 text-[12px] text-foreground focus:outline-none"
       />
-      <button type="button" onClick={() => onSave(text)} disabled={!text.trim()} title="Save" className="rounded p-1 text-action hover:bg-action-soft disabled:opacity-30"><Check size={13} /></button>
-      <button type="button" onClick={onCancel} title="Cancel" className="rounded p-1 text-subtle hover:bg-card-hover hover:text-foreground"><X size={13} /></button>
+      <button type="button" onClick={() => onSave(text)} disabled={!text.trim()} title="Save" className="rounded-full p-1 text-action hover:bg-action-soft disabled:opacity-30"><Check size={13} /></button>
+      <button type="button" onClick={onCancel} title="Cancel" className="rounded-full p-1 text-subtle hover:bg-card-hover hover:text-foreground"><X size={13} /></button>
     </span>
   );
 }
@@ -69,42 +88,111 @@ function nameProblemOf(groups, name, exceptId = null) {
 // `onAll(on)`), all ticked by default — the table shows the ticked groups'
 // headers, one "Our Headers (<group>)" column each — plus Add Group.
 // Every header is in one group: the built-in General (locked) or one made
-// here. Assign / Rename / Delete live in the toolbar (GroupManageControls).
-// `g` = useHeaderGroups(); `headers` = the Our Headers in the editor.
+// here. Each of the admin's own groups has its own Edit (rename in place)
+// and Delete (the group goes, its headers move back to General — no header
+// is ever deleted). All and General can't be edited or deleted. Assign
+// headers lives in the toolbar (GroupManageControls), which also has
+// Rename / Delete. `g` = useHeaderGroups(); `headers` = the Our Headers.
 export default function HeaderGroupsRow({ g, headers = [], selectedIds = [], onToggle, onAll }) {
   const { addToast } = useToast();
   const [adding, setAdding] = useState(false);
+  const [editId, setEditId] = useState(null); // group being renamed in place
+  const [deleteId, setDeleteId] = useState(null); // group awaiting the delete confirm
   const [busy, setBusy] = useState(false);
 
   const counts = groupCounts(g.headerGroups, headers);
   const selected = new Set(selectedIds);
   const allOn = g.groups.length > 0 && g.groups.every((x) => selected.has(x.id));
   const someOn = g.groups.some((x) => selected.has(x.id));
+  const run = async (fn) => { setBusy(true); try { return await fn(); } finally { setBusy(false); } };
+  const deleteTarget = g.groups.find((x) => x.id === deleteId && x.kind === 'custom') || null;
+  const deleteCount = deleteTarget ? counts[deleteTarget.id] || 0 : 0;
 
   const add = async (name) => {
     const problem = nameProblemOf(g.groups, name);
     if (problem) { addToast(problem, 'error'); return; }
-    setBusy(true);
-    try { if (await g.create(name.trim())) setAdding(false); } finally { setBusy(false); }
+    if (await run(() => g.create(name.trim()))) setAdding(false);
+  };
+  const rename = async (id, name) => {
+    const problem = nameProblemOf(g.groups, name, id);
+    if (problem) { addToast(problem, 'error'); return; }
+    if (await run(() => g.rename(id, name.trim()))) setEditId(null);
+  };
+  // Only the group goes — its headers move back to General (withGroupRemoved).
+  const remove = async () => {
+    if (deleteTarget) await run(() => g.remove(deleteTarget.id));
+    setDeleteId(null);
   };
 
   return (
     <div className="flex flex-wrap items-center gap-2 px-4">
       <span className="w-24 shrink-0 text-[12.5px] font-semibold text-foreground">Categories</span>
       <Chip active={allOn} mixed={!allOn && someOn} onClick={() => onAll(!allOn)} count={headers.length}>All</Chip>
-      {g.groups.map((x) => (
-        <Chip key={x.id} active={selected.has(x.id)} onClick={() => onToggle(x.id)} icon={KIND_ICON[x.kind]} count={counts[x.id] || 0}>
-          {x.name}
-        </Chip>
-      ))}
+      {g.groups.map((x) => {
+        if (x.id === editId) {
+          return <NameBox key={x.id} initial={x.name} placeholder="Group name" onSave={(name) => rename(x.id, name)} onCancel={() => setEditId(null)} />;
+        }
+        const on = selected.has(x.id);
+        // Inside the chip, shown on hover — white on a ticked chip.
+        const iconBtn = 'rounded-full p-1 disabled:opacity-40';
+        const onLook = 'text-white/85 hover:bg-white/20 hover:text-white';
+        const editLook = on ? onLook : 'text-subtle hover:bg-card-hover hover:text-foreground';
+        const deleteLook = on ? onLook : 'text-subtle hover:bg-neg/10 hover:text-neg';
+        return (
+          <Chip
+            key={x.id}
+            active={on}
+            onClick={() => onToggle(x.id)}
+            icon={KIND_ICON[x.kind]}
+            count={counts[x.id] || 0}
+            actions={x.kind === 'custom' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => { setAdding(false); setEditId(x.id); }}
+                  disabled={busy}
+                  title={`Rename category “${x.name}”`}
+                  aria-label={`Rename category ${x.name}`}
+                  className={`${iconBtn} ${editLook}`}
+                >
+                  <Pencil size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteId(x.id)}
+                  disabled={busy}
+                  title={`Delete category “${x.name}” — its headers move back to General`}
+                  aria-label={`Delete category ${x.name}`}
+                  className={`${iconBtn} ${deleteLook}`}
+                >
+                  <Trash2 size={11} />
+                </button>
+              </>
+            ) : null}
+          >
+            {x.name}
+          </Chip>
+        );
+      })}
       {adding ? (
         <NameBox placeholder="Group name" onSave={add} onCancel={() => setAdding(false)} />
       ) : (
-        <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-3 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
+        <button type="button" onClick={() => { setEditId(null); setAdding(true); }} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-3 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
           <Plus size={12} /> Add Group
         </button>
       )}
       {busy && <Loader2 size={13} className="animate-spin text-subtle" />}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title={`Delete category “${deleteTarget?.name || ''}”?`}
+        description={deleteCount
+          ? `Only the category is removed. Its ${plural(deleteCount, 'header')} ${deleteCount === 1 ? 'is' : 'are'} not deleted — ${deleteCount === 1 ? 'it moves' : 'they move'} back to General.`
+          : 'It has no headers. Only the category is removed.'}
+        loading={busy}
+        onConfirm={remove}
+        onCancel={() => setDeleteId(null)}
+      />
     </div>
   );
 }
