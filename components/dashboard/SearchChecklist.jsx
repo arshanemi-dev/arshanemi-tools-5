@@ -77,9 +77,19 @@ export function ListSearchBox({ value, onChange, onEnter, placeholder = 'Search�
 // groups) rather than what to keep: `allowEmpty` lets OK go with nothing
 // ticked, and `narrowOnSearch={false}` makes OK report every ticked option,
 // searched for or not. `columns={3}` lays the list out in three columns
-// (a wider panel — two on a narrow screen) so long lists show more at once.
-export default function SearchChecklist({ label = 'options', options = [], initial = [], onSubmit, onClose, okLabel = 'OK', header = null, footer = null, placeholder = 'Search…', emptyText = 'Nothing to pick.', sortable = true, canSubmit = true, allowEmpty = false, narrowOnSearch = true, columns = 1 }) {
+// (a wider panel — two on a narrow screen) so long lists show more at once;
+// `columns={4}` in four, as many as fit the panel (`width` in px narrows it
+// to the room there is). Only the first 400 options are drawn (search
+// narrows a longer list) — `showAll` draws every one, for lists that never
+// get huge (Template Settings' headers).
+export default function SearchChecklist({ label = 'options', options = [], initial = [], onSubmit, onClose, okLabel = 'OK', header = null, footer = null, placeholder = 'Search…', emptyText = 'Nothing to pick.', sortable = true, canSubmit = true, allowEmpty = false, narrowOnSearch = true, columns = 1, showAll = false, width = null }) {
   const multi = columns > 1;
+  const four = columns >= 4;
+  const panelWidth = four ? 'w-[min(56rem,calc(100vw-2rem))]' : multi ? 'w-[min(42rem,calc(100vw-2rem))]' : 'w-64';
+  const listHeight = four ? 'max-h-[min(26rem,60vh)]' : multi ? 'max-h-72' : 'max-h-56';
+  const grid = four
+    ? 'grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-x-1'
+    : multi ? 'grid grid-cols-1 gap-x-1 sm:grid-cols-2 md:grid-cols-3' : '';
   const [q, setQ] = useState('');
   const [sort, setSort] = useState(null);
   const [ticked, setTicked] = useState(() => new Set(initial));
@@ -89,6 +99,7 @@ export default function SearchChecklist({ label = 'options', options = [], initi
     [options, q, sort],
   );
   const searching = q.trim() !== '';
+  const drawn = showAll ? visible : visible.slice(0, MAX_ROWS);
   const allTicked = visible.length > 0 && visible.every((o) => ticked.has(o.value));
   const chosen = (searching && narrowOnSearch ? visible : options).filter((o) => ticked.has(o.value)).map((o) => o.value);
   const canOk = (allowEmpty || chosen.length > 0) && canSubmit;
@@ -113,27 +124,27 @@ export default function SearchChecklist({ label = 'options', options = [], initi
   const box = 'shrink-0 accent-[var(--color-action)]';
 
   return (
-    <div className={`flex ${multi ? 'w-[min(42rem,calc(100vw-2rem))]' : 'w-64'} flex-col gap-2 p-1 text-left font-normal whitespace-normal text-foreground`}>
+    <div className={`flex ${panelWidth} flex-col gap-2 p-1 text-left font-normal whitespace-normal text-foreground`} style={width ? { width } : undefined}>
       {typeof header === 'function' ? header(submit) : header}
       <ListSearchBox value={q} onChange={setQ} onEnter={submit} placeholder={placeholder} label={`Search ${label}`} sort={sort} onSort={sortable ? setSort : undefined} />
 
-      <div className={`${multi ? 'max-h-72' : 'max-h-56'} overflow-y-auto rounded-lg border border-divider p-1`}>
+      <div className={`${listHeight} overflow-y-auto rounded-lg border border-divider p-1`}>
         {visible.length === 0 ? (
           <p className="px-2 py-3 text-center text-[12.5px] text-subtle">{options.length ? 'Nothing matches.' : emptyText}</p>
         ) : (
-          <div className={multi ? 'grid grid-cols-1 gap-x-1 sm:grid-cols-2 md:grid-cols-3' : ''}>
+          <div className={grid}>
             <label className={`${row} font-medium ${multi ? 'col-span-full border-b border-divider' : ''}`}>
               <input type="checkbox" checked={allTicked} onChange={toggleAll} className={box} />
               {searching ? '(Select All Search Results)' : '(Select All)'}
             </label>
-            {visible.slice(0, MAX_ROWS).map((o) => (
+            {drawn.map((o) => (
               <label key={o.value} className={row} title={o.label}>
                 <input type="checkbox" checked={ticked.has(o.value)} onChange={() => toggle(o.value)} className={box} />
                 <span className={`min-w-0 flex-1 truncate ${o.muted ? 'text-subtle' : ''}`}>{o.label}</span>
                 {o.count != null && <span className="shrink-0 text-[11px] tabular-nums text-subtle">{o.count}</span>}
               </label>
             ))}
-            {visible.length > MAX_ROWS && (
+            {drawn.length < visible.length && (
               <p className="col-span-full px-2 py-1.5 text-[11.5px] text-subtle">Showing {MAX_ROWS} of {visible.length} — search to narrow.</p>
             )}
           </div>

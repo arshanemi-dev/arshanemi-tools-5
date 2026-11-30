@@ -11,6 +11,25 @@ import { GENERAL_GROUP_ID, groupCounts, groupIdOf } from '@/lib/profitLoss/heade
 const NAME_MAX = 80;
 const KIND_ICON = { general: Lock };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const ASSIGN_WIDTH = 896; // px — the Assign headers list in 4 columns (56rem)
+const EDGE = 12; // px kept free between the panel and the edge of its area
+
+// The part of the screen an element's dropdown can show in: the nearest
+// box around it that cuts off what spills out sideways (the page's scroll
+// area), within the window.
+function roomAround(el) {
+  let left = 0;
+  let right = window.innerWidth;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (getComputedStyle(p).overflowX !== 'visible') {
+      const r = p.getBoundingClientRect();
+      left = Math.max(left, r.left);
+      right = Math.min(right, r.right);
+      break;
+    }
+  }
+  return { left, right };
+}
 
 // A multi-select chip — a tick box inside, on = its headers are in the table.
 // `actions` (small icon buttons) sit inside the same box, hidden until the
@@ -208,6 +227,17 @@ export function GroupManageControls({ g, headers = [] }) {
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The Assign headers panel: as wide as 4 columns, or the room there is,
+  // shifted left when it would run past the right edge.
+  const [place, setPlace] = useState({ left: 0, width: ASSIGN_WIDTH });
+  const placeAssign = (e) => {
+    const at = e.currentTarget.getBoundingClientRect();
+    const room = roomAround(e.currentTarget);
+    const width = Math.max(240, Math.min(ASSIGN_WIDTH, room.right - room.left - 2 * EDGE - 12));
+    const outer = width + 12; // the panel's own padding and border
+    const left = Math.max(Math.min(0, room.right - EDGE - (at.left + outer)), room.left + EDGE - at.left);
+    setPlace({ left, width });
+  };
 
   const counts = groupCounts(g.headerGroups, headers);
   const active = g.groups.find((x) => x.id === manageId) || g.groups[0] || null;
@@ -263,14 +293,18 @@ export function GroupManageControls({ g, headers = [] }) {
       )}
       <Popover
         align="left"
+        panelStyle={{ left: place.left }}
         trigger={(open) => (
-          <span className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-action px-3 py-1.5 text-[13px] font-semibold text-action hover:bg-action-soft ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          <span onClick={open ? undefined : placeAssign} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-action px-3 py-1.5 text-[13px] font-semibold text-action hover:bg-action-soft ${busy ? 'pointer-events-none opacity-50' : ''}`}>
             Assign headers <ChevronDown size={12} className={open ? 'rotate-180' : ''} />
           </span>
         )}
       >
         {(close) => (
           <SearchChecklist
+            columns={4}
+            width={place.width}
+            showAll
             label="headers"
             options={headers.map((h) => {
               const other = groupIdOf(g.headerGroups, h.id);

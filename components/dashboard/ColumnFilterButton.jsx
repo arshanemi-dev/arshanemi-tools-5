@@ -26,7 +26,8 @@ const WIDE_WIDTH = 680; // px — the `wide` menu (SearchChecklist columns={3}) 
 // `onDark` = the header it sits in is the dark navy band (the dashboard
 // tables) — white idle/hover tones instead of the page's grey ones.
 // `wide` = the value list in 3 columns (a wider menu, for long lists — the
-// Template Settings Header table); it still opens right, or left near the end.
+// Template Settings Header table), listing every value — no 400 cap; it
+// still opens right, or left near the end.
 // `highlight` = red (the dashboard tables' white icon pill, ColumnHeaderCell):
 // solid red while a filter or sort is on.
 export default function ColumnFilterButton({ label, filter, getOptions = () => [], getRange = null, onChange, onOpenChange, size = 12, sortDir = null, onSort = null, onDark = false, highlight = false, wide = false }) {
@@ -86,6 +87,7 @@ export default function ColumnFilterButton({ label, filter, getOptions = () => [
           sortDir={sortDir}
           onSort={onSort}
           columns={wide ? 3 : 1}
+          showAll={wide}
         />
       )}
     </Popover>
