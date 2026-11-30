@@ -67,9 +67,18 @@ test('one category: only its headers and its own column', () => {
   assert.deepEqual(m.unmapped.header, []);
 });
 
-test('the workbook: All Categories, then a sheet per category, with both parts', async () => {
-  const wb = await buildCategoriesWorkbook({ ...base, headerGroups: HEADER_GROUPS });
-  assert.deepEqual(wb.worksheets.map((w) => w.name), ['All Categories', 'General', 'Final', 'Fix']);
+test('the workbook: All Categories, All Headers, then a sheet per category', async () => {
+  const wb = await buildCategoriesWorkbook({ config: { headers: HEADERS }, marketplaces: MARKETPLACES, headerGroups: HEADER_GROUPS, isHidden: (id) => id === 'hdr_tax' });
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['All Categories', 'All Headers', 'General', 'Final', 'Fix']);
+
+  // All Headers — one documented row per header.
+  const all = wb.getWorksheet('All Headers');
+  assert.equal(all.getRow(1).getCell(2).value, 'Header');
+  assert.equal(all.rowCount, 1 + HEADERS.length);
+  const rowNamed = (name) => { let found = null; all.eachRow((r) => { if (r.getCell(2).value === name) found = r; }); return found; };
+  assert.equal(rowNamed('Fee').getCell(3).value, 'Fix'); // its category
+  assert.equal(rowNamed('Tax').getCell(8).value, 'Hidden');
+  assert.match(String(rowNamed('Sale Amount').getCell(11).value), /Meesho › .*Final Price/);
   const ws = wb.getWorksheet('All Categories');
   const col1 = [];
   ws.eachRow((row) => col1.push(String(row.getCell(1).value ?? '')));

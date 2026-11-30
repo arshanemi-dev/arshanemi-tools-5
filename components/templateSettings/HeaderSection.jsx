@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Columns3, Download, FileSpreadsheet, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Columns3, Download, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { marketplaceColumns, withAddedMappings, withoutHeaderMappings, withoutMapping } from '@/lib/profitLoss/marketplaceHeaders';
 import { formulaUsages, headerNameProblem, headerUsages, withHeaderUpdate, withoutAutoImported, withoutHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery } from '@/lib/profitLoss/listSort';
@@ -14,7 +14,6 @@ import HeaderGroupsRow, { Chip, GroupManageControls } from './HeaderGroupsRow';
 import MarketplaceFilterRow from './MarketplaceFilterRow';
 import { groupIdOf } from '@/lib/profitLoss/headerGroups';
 import ListSearchSort from './ListSearchSort';
-import { downloadHeadersWorkbook } from '@/lib/sheet/headersWorkbook';
 import { downloadCategoriesWorkbook } from '@/lib/sheet/mappingWorkbook';
 import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, withAcceptedSheetChanges } from '@/lib/sheet/ourHeadersSheet';
 import HeaderImportModal from './HeaderImportModal';
@@ -310,25 +309,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     addToast(`${removed} auto-imported header${removed === 1 ? '' : 's'} removed${kept ? ` · ${kept} in use kept as your headers` : ''} — Save New Version to keep this`);
   };
 
-  // Download Excel — every header, documented, a sheet per category
-  // (lib/sheet/headersWorkbook.js). What's on screen, saved or not.
-  const [downloading, setDownloading] = useState(false);
-  const downloadExcel = async () => {
-    setDownloading(true);
-    try {
-      await downloadHeadersWorkbook({
-        config,
-        marketplaces: marketplaces || [],
-        headerGroups: groupsReady ? headerGroups.headerGroups : null,
-        isHidden: groupsReady ? headerGroups.isHidden : () => false,
-      });
-    } catch {
-      addToast('Could not build the headers Excel', 'error');
-    } finally {
-      setDownloading(false);
-    }
-  };
-
   // Our Headers Sheet (lib/sheet/ourHeadersSheet.js) — Download: _id,
   // Header Name, Type, Description, Format (Type / Format as dropdowns).
   // Upload: each row is matched to its header by _id and the changes open
@@ -373,16 +353,18 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
 
   // Download Categories — the mapping table as Excel, like the screen: a
   // Mapped part and an Unmapped part, a column per category and per
-  // marketplace; an "All Categories" sheet, then one per category
-  // (lib/sheet/mappingWorkbook.js). In the section's own sort order.
+  // marketplace; an "All Categories" sheet, an "All Headers" sheet (every
+  // header documented), then one per category (lib/sheet/mappingWorkbook.js).
+  // In the section's own sort order; what's on screen, saved or not.
   const [catDownloading, setCatDownloading] = useState(false);
   const downloadCategories = async () => {
     setCatDownloading(true);
     try {
       await downloadCategoriesWorkbook({
-        headers,
+        config,
         marketplaces: marketplaces || [],
         headerGroups: groupsReady ? headerGroups.headerGroups : null,
+        isHidden: groupsReady ? headerGroups.isHidden : () => false,
         sort,
       });
     } catch {
@@ -475,18 +457,9 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
           </span>
           <button
             type="button"
-            onClick={downloadExcel}
-            disabled={downloading || !headers.length}
-            title="Download every header as Excel — a sheet per category, with formulas, descriptions, mappings and where each is used"
-            className={`${btn} border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
-          >
-            {downloading ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Download Excel
-          </button>
-          <button
-            type="button"
             onClick={downloadCategories}
             disabled={catDownloading || !headers.length}
-            title="Download the table as Excel, like the screen — Mapped and Unmapped, a column per category and per marketplace; an All Categories sheet, then one sheet per category"
+            title="Download as Excel — All Categories (the table like the screen: Mapped and Unmapped, a column per category and per marketplace), All Headers (every header with its type, format, formula, description, mappings and where it's used), then one sheet per category"
             className={`${btn} border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
           >
             {catDownloading ? <Loader2 size={14} className="animate-spin" /> : <Columns3 size={14} />} Download Categories
