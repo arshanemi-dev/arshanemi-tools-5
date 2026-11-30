@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Columns3, Download, FileSpreadsheet, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { marketplaceColumns, withAddedMappings, withoutHeaderMappings, withoutMapping } from '@/lib/profitLoss/marketplaceHeaders';
 import { formulaUsages, headerNameProblem, headerUsages, withHeaderUpdate, withoutAutoImported, withoutHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery } from '@/lib/profitLoss/listSort';
@@ -15,6 +15,7 @@ import MarketplaceFilterRow from './MarketplaceFilterRow';
 import { groupIdOf } from '@/lib/profitLoss/headerGroups';
 import ListSearchSort from './ListSearchSort';
 import { downloadHeadersWorkbook } from '@/lib/sheet/headersWorkbook';
+import { downloadCategoriesWorkbook } from '@/lib/sheet/mappingWorkbook';
 import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, withAcceptedSheetChanges } from '@/lib/sheet/ourHeadersSheet';
 import HeaderImportModal from './HeaderImportModal';
 
@@ -370,6 +371,27 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     setImportDiff(null);
   };
 
+  // Download Categories — the mapping table as Excel, like the screen: a
+  // Mapped part and an Unmapped part, a column per category and per
+  // marketplace; an "All Categories" sheet, then one per category
+  // (lib/sheet/mappingWorkbook.js). In the section's own sort order.
+  const [catDownloading, setCatDownloading] = useState(false);
+  const downloadCategories = async () => {
+    setCatDownloading(true);
+    try {
+      await downloadCategoriesWorkbook({
+        headers,
+        marketplaces: marketplaces || [],
+        headerGroups: groupsReady ? headerGroups.headerGroups : null,
+        sort,
+      });
+    } catch {
+      addToast('Could not build the categories Excel', 'error');
+    } finally {
+      setCatDownloading(false);
+    }
+  };
+
   const mpCount = marketplaces?.length ?? 0;
   const saving = !!mappingSaver?.saving;
   const btn = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium';
@@ -459,6 +481,15 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
             className={`${btn} border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
           >
             {downloading ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Download Excel
+          </button>
+          <button
+            type="button"
+            onClick={downloadCategories}
+            disabled={catDownloading || !headers.length}
+            title="Download the table as Excel, like the screen — Mapped and Unmapped, a column per category and per marketplace; an All Categories sheet, then one sheet per category"
+            className={`${btn} border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
+          >
+            {catDownloading ? <Loader2 size={14} className="animate-spin" /> : <Columns3 size={14} />} Download Categories
           </button>
         </div>
 
