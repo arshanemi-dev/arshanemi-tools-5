@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, FileSpreadsheet, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { marketplaceColumns, withAddedMappings, withoutHeaderMappings, withoutMapping } from '@/lib/profitLoss/marketplaceHeaders';
 import { formulaUsages, headerNameProblem, headerUsages, withHeaderUpdate, withoutAutoImported, withoutHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery } from '@/lib/profitLoss/listSort';
@@ -15,6 +15,8 @@ import MarketplaceFilterRow from './MarketplaceFilterRow';
 import { groupIdOf } from '@/lib/profitLoss/headerGroups';
 import ListSearchSort from './ListSearchSort';
 import { downloadHeadersWorkbook } from '@/lib/sheet/headersWorkbook';
+import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, withAcceptedSheetChanges } from '@/lib/sheet/ourHeadersSheet';
+import HeaderImportModal from './HeaderImportModal';
 
 // Header — Our Headers (the global config's own headers) and their mapping
 // onto every marketplace's saved sheet headers:
@@ -144,7 +146,8 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   // the Save Version bar) for room to work; Minimize or Esc goes back. Esc
   // first closes an open dropdown / popup, only then the full page.
   const [full, setFull] = useState(false);
-  const popupOpen = !!modal || !!deleteId;
+  const [importDiff, setImportDiff] = useState(null); // the uploaded Our Headers Sheet's changes, under review
+  const popupOpen = !!modal || !!deleteId || !!importDiff;
   useEffect(() => {
     if (!full) return undefined;
     const prev = document.body.style.overflow;
@@ -325,6 +328,48 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     }
   };
 
+  // Our Headers Sheet (lib/sheet/ourHeadersSheet.js) — Download: _id,
+  // Header Name, Type, Description, Format (Type / Format as dropdowns).
+  // Upload: each row is matched to its header by _id and the changes open
+  // for review (HeaderImportModal) — only the accepted ones go into the
+  // draft; Save New Version keeps them.
+  const sheetInput = useRef(null);
+  const [sheetBusy, setSheetBusy] = useState(''); // '' | 'download' | 'upload'
+  const downloadSheet = async () => {
+    setSheetBusy('download');
+    try { await downloadOurHeadersSheet(headers); } catch { addToast('Could not build the Our Headers sheet', 'error'); } finally { setSheetBusy(''); }
+  };
+  const uploadSheet = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // the same file can be picked again
+    if (!file) return;
+    setSheetBusy('upload');
+    try {
+      const sheet = await readOurHeadersSheet(file);
+      if (!sheet) {
+        addToast('That isn’t an Our Headers sheet — it needs the _id and Header Name columns. Download the sheet, edit it, then upload it.', 'error');
+        return;
+      }
+      const diff = diffOurHeadersSheet(config, sheet.rows);
+      if (!diff.items.length) {
+        addToast(`Nothing to update — every row matches your headers${diff.ignored.length ? ` (${diff.ignored.length} locked edit${diff.ignored.length === 1 ? '' : 's'} ignored)` : ''}`);
+        return;
+      }
+      setImportDiff({ ...diff, fileName: file.name });
+    } catch {
+      addToast('Could not read that file', 'error');
+    } finally {
+      setSheetBusy('');
+    }
+  };
+  const applySheet = (accepted) => {
+    const { config: next, applied, skipped } = withAcceptedSheetChanges(config, accepted);
+    if (applied) setConfig(next);
+    const why = skipped.length ? ` · ${skipped.length} skipped: ${skipped.map((s) => `“${s.name}” (${s.why})`).join(', ')}` : '';
+    addToast(applied ? `${applied} header${applied === 1 ? '' : 's'} updated from the sheet — Save New Version to keep it${why}` : `Nothing updated${why}`, applied ? 'success' : 'error');
+    setImportDiff(null);
+  };
+
   const mpCount = marketplaces?.length ?? 0;
   const saving = !!mappingSaver?.saving;
   const btn = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium';
@@ -383,12 +428,35 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
               <GroupManageControls g={headerGroups} headers={headers} pickedIds={oursPicked} onAssigned={clearOursPicked} />
             </>
           )}
+          {/* Our Headers Sheet — download to edit in Excel, upload to review and apply */}
+          <span className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-divider-light p-0.5">
+            <span className="pl-2.5 pr-1 text-[12.5px] font-semibold text-foreground">Our Headers Sheet</span>
+            <button
+              type="button"
+              onClick={downloadSheet}
+              disabled={!!sheetBusy || !headers.length}
+              title="Download _id, Header Name, Type, Description and Format — edit it in Excel (Type and Format are dropdowns), then Upload it"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-medium text-foreground hover:bg-card-hover disabled:opacity-40"
+            >
+              {sheetBusy === 'download' ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Download
+            </button>
+            <button
+              type="button"
+              onClick={() => sheetInput.current?.click()}
+              disabled={!!sheetBusy}
+              title="Upload the edited sheet — each row is matched to its header by _id; you accept or decline every change before anything is updated"
+              className="inline-flex items-center gap-1 rounded-full bg-action px-2.5 py-1 text-[12.5px] font-semibold text-white hover:bg-action-hover disabled:opacity-40"
+            >
+              {sheetBusy === 'upload' ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Upload
+            </button>
+            <input ref={sheetInput} type="file" accept=".xlsx,.xls,.csv" onChange={uploadSheet} className="hidden" />
+          </span>
           <button
             type="button"
             onClick={downloadExcel}
             disabled={downloading || !headers.length}
             title="Download every header as Excel — a sheet per category, with formulas, descriptions, mappings and where each is used"
-            className={`${btn} ml-auto border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
+            className={`${btn} border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
           >
             {downloading ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Download Excel
           </button>
@@ -485,6 +553,15 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
           usages={editUsages}
           onClose={() => setModal(null)}
           onSave={saveModal}
+        />
+      )}
+
+      {importDiff && (
+        <HeaderImportModal
+          key={importDiff.fileName}
+          diff={importDiff}
+          onClose={() => setImportDiff(null)}
+          onApply={applySheet}
         />
       )}
 
