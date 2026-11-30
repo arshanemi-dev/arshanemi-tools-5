@@ -1,9 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, ChevronDown, Lock, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
-import Popover from '@/components/dashboard/Popover';
-import SearchChecklist from '@/components/dashboard/SearchChecklist';
+import { Check, FolderInput, Lock, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { useToast } from '@/components/admin/Toast';
 import { GENERAL_GROUP_ID, groupCounts, groupIdOf } from '@/lib/profitLoss/headerGroups';
@@ -11,25 +9,6 @@ import { GENERAL_GROUP_ID, groupCounts, groupIdOf } from '@/lib/profitLoss/heade
 const NAME_MAX = 80;
 const KIND_ICON = { general: Lock };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const ASSIGN_WIDTH = 896; // px — the Assign headers list in 4 columns (56rem)
-const EDGE = 12; // px kept free between the panel and the edge of its area
-
-// The part of the screen an element's dropdown can show in: the nearest
-// box around it that cuts off what spills out sideways (the page's scroll
-// area), within the window.
-function roomAround(el) {
-  let left = 0;
-  let right = window.innerWidth;
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    if (getComputedStyle(p).overflowX !== 'visible') {
-      const r = p.getBoundingClientRect();
-      left = Math.max(left, r.left);
-      right = Math.min(right, r.right);
-      break;
-    }
-  }
-  return { left, right };
-}
 
 // A multi-select chip — a tick box inside, on = its headers are in the table.
 // `actions` (small icon buttons) sit inside the same box, hidden until the
@@ -110,8 +89,9 @@ function nameProblemOf(groups, name, exceptId = null) {
 // here. Each of the admin's own groups has its own Edit (rename in place)
 // and Delete (the group goes, its headers move back to General — no header
 // is ever deleted). All and General can't be edited or deleted. Assign
-// headers lives in the toolbar (GroupManageControls), which also has
-// Rename / Delete. `g` = useHeaderGroups(); `headers` = the Our Headers.
+// headers (tick headers, press it — like Mapped) lives in the toolbar
+// (GroupManageControls), which also has Rename / Delete.
+// `g` = useHeaderGroups(); `headers` = the Our Headers.
 export default function HeaderGroupsRow({ g, headers = [], selectedIds = [], onToggle, onAll }) {
   const { addToast } = useToast();
   const [adding, setAdding] = useState(false);
@@ -216,33 +196,24 @@ export default function HeaderGroupsRow({ g, headers = [], selectedIds = [], onT
   );
 }
 
-// The toolbar's group controls (after Mapped): pick a group, then Assign
-// headers (tick its members — ticking one moves it here out of its old
-// group, unticking one sends it back to General), and Rename / Delete for
-// the admin's own groups. Every change is part of the Global Settings draft
-// — Save New Version keeps it.
-export function GroupManageControls({ g, headers = [] }) {
+// The toolbar's category controls (after Mapped), working like Mapped: pick
+// a category, tick Our Headers in the table (`pickedIds` — the one ticked in
+// Our Headers Mapped By and any ticked in the Our Headers columns), then
+// Assign headers moves them all into that category, out of whatever one
+// they were in; `onAssigned()` then clears those ticks. Rename / Delete for
+// the admin's own categories. Every change is part of the Global Settings
+// draft — Save New Version keeps it.
+export function GroupManageControls({ g, headers = [], pickedIds = [], onAssigned = () => {} }) {
   const { addToast } = useToast();
   const [manageId, setManageId] = useState(GENERAL_GROUP_ID);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The Assign headers panel: as wide as 4 columns, or the room there is,
-  // shifted left when it would run past the right edge.
-  const [place, setPlace] = useState({ left: 0, width: ASSIGN_WIDTH });
-  const placeAssign = (e) => {
-    const at = e.currentTarget.getBoundingClientRect();
-    const room = roomAround(e.currentTarget);
-    const width = Math.max(240, Math.min(ASSIGN_WIDTH, room.right - room.left - 2 * EDGE - 12));
-    const outer = width + 12; // the panel's own padding and border
-    const left = Math.max(Math.min(0, room.right - EDGE - (at.left + outer)), room.left + EDGE - at.left);
-    setPlace({ left, width });
-  };
 
   const counts = groupCounts(g.headerGroups, headers);
   const active = g.groups.find((x) => x.id === manageId) || g.groups[0] || null;
-  const inGroup = (id) => headers.filter((h) => groupIdOf(g.headerGroups, h.id) === id);
   const run = async (fn) => { setBusy(true); try { return await fn(); } finally { setBusy(false); } };
+  const picked = [...new Set(pickedIds)].filter((id) => headers.some((h) => h.id === id));
   if (!active) return null;
 
   const rename = async (name) => {
@@ -255,23 +226,19 @@ export function GroupManageControls({ g, headers = [] }) {
     setDeleting(false);
   };
 
-  // The tick list's Save: ticked ones move into the group, unticked members
-  // back to General (in General itself an untick changes nothing).
-  const isGeneral = active.id === GENERAL_GROUP_ID;
-  const assign = async (values) => {
-    const members = inGroup(active.id).map((h) => h.id);
-    const keep = new Set(values);
-    const before = new Set(members);
-    const added = values.filter((id) => !before.has(id));
-    const removed = isGeneral ? [] : members.filter((id) => !keep.has(id));
-    const backName = g.groups.find((x) => x.id === GENERAL_GROUP_ID)?.name || 'General';
-    if (!added.length && !removed.length) return;
-    const ok = await run(async () => (await g.assign(added, active.id)) && (await g.assign(removed, GENERAL_GROUP_ID)));
-    if (ok) {
-      addToast([
-        added.length && `${plural(added.length, 'header')} moved to “${active.name}”`,
-        removed.length && `${plural(removed.length, 'header')} moved to “${backName}”`,
-      ].filter(Boolean).join(' · ') + ' — Save New Version to keep it');
+  // Assign headers: every ticked Our Header moves into the picked category
+  // (to take headers out of a category, assign them to General).
+  const assign = async () => {
+    if (!picked.length) return;
+    const moving = picked.filter((id) => groupIdOf(g.headerGroups, id) !== active.id);
+    if (!moving.length) {
+      addToast(`${picked.length === 1 ? 'It is' : 'They are'} already in “${active.name}”`);
+      onAssigned();
+      return;
+    }
+    if (await run(() => g.assign(moving, active.id))) {
+      addToast(`${plural(moving.length, 'header')} moved to “${active.name}” — Save New Version to keep it`);
+      onAssigned();
     }
   };
 
@@ -284,50 +251,31 @@ export function GroupManageControls({ g, headers = [] }) {
           value={active.id}
           onChange={(e) => setManageId(e.target.value)}
           disabled={busy}
-          aria-label="Group to assign headers to"
-          title="The group Assign headers / Rename / Delete act on"
+          aria-label="Category to assign the ticked headers to"
+          title="The category Assign headers moves the ticked headers into — Rename / Delete act on it too"
           className="rounded-full border border-divider-light bg-background px-2.5 py-1.5 text-[13px] font-medium text-foreground focus:border-accent focus:outline-none"
         >
           {g.groups.map((x) => <option key={x.id} value={x.id}>{x.name} ({counts[x.id] || 0})</option>)}
         </select>
       )}
-      <Popover
-        align="left"
-        panelStyle={{ left: place.left }}
-        trigger={(open) => (
-          <span onClick={open ? undefined : placeAssign} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-action px-3 py-1.5 text-[13px] font-semibold text-action hover:bg-action-soft ${busy ? 'pointer-events-none opacity-50' : ''}`}>
-            Assign headers <ChevronDown size={12} className={open ? 'rotate-180' : ''} />
-          </span>
-        )}
+      <button
+        type="button"
+        onClick={assign}
+        disabled={busy || !picked.length}
+        title={picked.length
+          ? `Move the ${plural(picked.length, 'ticked header')} into “${active.name}”`
+          : 'Tick Our Headers in the table first, then Assign headers moves them into this category'}
+        className="inline-flex items-center gap-1.5 rounded-full bg-action px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-action-hover disabled:opacity-40"
       >
-        {(close) => (
-          <SearchChecklist
-            columns={4}
-            width={place.width}
-            showAll
-            label="headers"
-            options={headers.map((h) => {
-              const other = groupIdOf(g.headerGroups, h.id);
-              return { value: h.id, label: h.name || 'Untitled', count: other === active.id ? null : g.groups.find((x) => x.id === other)?.name || null };
-            })}
-            initial={inGroup(active.id).map((h) => h.id)}
-            onSubmit={assign}
-            onClose={close}
-            okLabel="Save"
-            allowEmpty
-            narrowOnSearch={false}
-            placeholder="Search headers…"
-            emptyText="No headers yet."
-          />
-        )}
-      </Popover>
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <FolderInput size={14} />} Assign headers
+        {picked.length > 0 && <span className="rounded-full bg-white/20 px-1.5 text-[11px] tabular-nums">{picked.length}</span>}
+      </button>
       {active.kind === 'custom' && !renaming && (
         <>
           <button type="button" onClick={() => setRenaming(true)} title={`Rename group “${active.name}”`} aria-label={`Rename group ${active.name}`} className="rounded-full border border-divider-light p-1.5 text-foreground hover:bg-card-hover"><Pencil size={13} /></button>
           <button type="button" onClick={() => setDeleting(true)} title={`Delete group “${active.name}”`} aria-label={`Delete group ${active.name}`} className="rounded-full border border-neg/40 p-1.5 text-neg hover:bg-neg/10"><Trash2 size={13} /></button>
         </>
       )}
-      {busy && <Loader2 size={13} className="animate-spin text-subtle" />}
 
       <ConfirmDialog
         open={deleting}

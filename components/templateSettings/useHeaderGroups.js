@@ -17,11 +17,23 @@ import {
 //     hiddenIds, isHidden(headerId), create(name), rename(id, name),
 //     remove(id), assign(headerIds, groupId), setHidden(headerIds, isHidden) }.
 // The calls resolve true (nothing here can fail — it's the draft).
+// `groups` come General first, then the admin's own A → Z (natural order:
+// "Cat 2" before "Cat 10") — the Categories row, the category picker and
+// the table's "Our Headers (…)" columns all follow it. Only the order shown
+// changes; the version keeps them as they are.
 const LATER = ' — Save New Version to keep it';
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const isGeneral = (g) => g.kind === 'general' || g.id === GENERAL_GROUP_ID;
+const sortedGroups = (groups) => [...groups].sort((a, b) => (
+  isGeneral(a) !== isGeneral(b) ? (isGeneral(a) ? -1 : 1) : collator.compare(String(a.name || ''), String(b.name || ''))
+));
 
 export default function useHeaderGroups(draft, addToast) {
   const { config, setConfig } = draft;
-  const headerGroups = useMemo(() => headerGroupsOf(config) || { groups: [], members: {}, hiddenHeaderIds: [] }, [config]);
+  const headerGroups = useMemo(() => {
+    const hg = headerGroupsOf(config) || { groups: [], members: {}, hiddenHeaderIds: [] };
+    return { ...hg, groups: sortedGroups(hg.groups) };
+  }, [config]);
   const hiddenIds = useMemo(() => hiddenHeaderIds(headerGroups), [headerGroups]);
 
   const create = useCallback(async (name) => {

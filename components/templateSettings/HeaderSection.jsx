@@ -23,7 +23,8 @@ import { downloadHeadersWorkbook } from '@/lib/sheet/headersWorkbook';
 //     new name is written into every formula that used the old one) and
 //     Delete (confirm lists where it's used; also drops it from every Tab /
 //     Overview Tab / Graph pick; refused while a formula still uses it).
-//     Then Mapped.
+//     Then Mapped, then the category picker + Assign headers (works like
+//     Mapped: tick Our Headers, press it, they move into that category).
 //   - HeaderMappingTable: tick ONE Our Header + any marketplace headers,
 //     press Mapped, and they merge into it — one row with the mapped headers
 //     as boxes on the right; × on a box unmaps it. Every Our Header row also
@@ -192,6 +193,21 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     if (next.has(key)) next.delete(key); else next.add(key);
     return next;
   });
+
+  // Every Our Header ticked in the table — the one in Our Headers Mapped By
+  // and any in the Our Headers columns. Assign headers (GroupManageControls)
+  // moves them into the picked category, then their ticks are cleared.
+  const oursPicked = [...new Set([
+    ...(activeId ? [activeId] : []),
+    ...[...checked].map((key) => JSON.parse(key)).filter(([mid]) => mid === OURS_ID).map(([, id]) => id),
+  ])];
+  const clearOursPicked = () => {
+    setChecked((prev) => {
+      const next = new Set([...prev].filter((key) => JSON.parse(key)[0] !== OURS_ID));
+      return next.size === prev.size ? prev : next;
+    });
+    setActiveId(null);
+  };
 
   // Mapped — every ticked marketplace column (a File › Sheet › Header)
   // merges into the ticked Our Header, read from that sheet only.
@@ -364,7 +380,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
           {groupsReady && (
             <>
               <span className="mx-1 hidden h-6 w-px bg-divider sm:block" />
-              <GroupManageControls g={headerGroups} headers={headers} />
+              <GroupManageControls g={headerGroups} headers={headers} pickedIds={oursPicked} onAssigned={clearOursPicked} />
             </>
           )}
           <button

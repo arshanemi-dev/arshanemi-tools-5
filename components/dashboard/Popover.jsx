@@ -6,8 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 // panel that closes on outside-click / Escape. Used by every dropdown control
 // on the dashboard so they behave identically. `className` goes on the wrapper
 // (it is the positioning box, so e.g. "min-w-0 flex-1" lets a trigger fill a row).
-// `panelStyle` goes on the panel (e.g. a `left` shift that keeps a wide panel in view).
-export default function Popover({ trigger, children, align = 'left', panelClass = '', panelStyle = undefined, className = '', open: controlledOpen, onOpenChange }) {
+export default function Popover({ trigger, children, align = 'left', panelClass = '', className = '', open: controlledOpen, onOpenChange }) {
   const [uncontrolled, setUncontrolled] = useState(false);
   const open = controlledOpen ?? uncontrolled;
   const setOpen = (v) => {
@@ -46,7 +45,6 @@ export default function Popover({ trigger, children, align = 'left', panelClass 
           className={`dropdown-panel-in absolute z-40 mt-2 min-w-[12rem] rounded-xl border border-divider-light bg-background p-1 text-foreground shadow-lg shadow-black/5 ${
             align === 'right' ? 'right-0' : 'left-0'
           } ${panelClass}`}
-          style={panelStyle}
         >
           {typeof children === 'function' ? children(() => setOpen(false)) : children}
         </div>
