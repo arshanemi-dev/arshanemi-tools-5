@@ -6,6 +6,7 @@ import { Building2, Edit2, Loader2, Plus, Tag, Trash2, X } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { authFetch } from '@/lib/tokenStore';
+import { deleteCompany } from '@/lib/profitLoss/apiClient';
 
 // ---------------------------------------------------------------------------
 // Tiny API helpers — call the tool's own proxy routes.
@@ -27,14 +28,30 @@ const updateCompany = (id, marketplace, brand) =>
     method: 'PATCH',
     body: JSON.stringify({ marketplace, brand }),
   });
-const deleteCompany = (id) =>
-  apiFetch(`/api/profit-loss/companies/${encodeURIComponent(id)}`, { method: 'DELETE' });
+// Delete goes through apiClient's deleteCompany: the hub deletes the
+// account's saved data with it, and its rows leave this device's copy too.
 
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
 function companyLabel(marketplace, brand) {
   return `${marketplace}_${brand}`;
+}
+
+const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+// The toast after a delete — says what was actually removed.
+function deletedMessage(company, res) {
+  if (res.status === 404) return `"${company}" was already deleted`;
+  const { sharedWith, removed = {} } = res.data || {};
+  if (sharedWith) return `"${company}" deleted — its data stays with "${sharedWith}" (same account name)`;
+  const parts = [];
+  if (removed.rows) parts.push(plural(removed.rows, 'saved row', 'saved rows'));
+  if (removed.skuCosts) parts.push(plural(removed.skuCosts, 'SKU cost', 'SKU costs'));
+  if (removed.adsLines) parts.push(plural(removed.adsLines, 'ads cost line', 'ads cost lines'));
+  return parts.length
+    ? `"${company}" deleted with ${parts.join(', ')}`
+    : `"${company}" deleted — it had no saved data`;
 }
 
 // Marketplace names come from the live templates the dashboard already loads.
@@ -174,7 +191,9 @@ function AddEditModal({ open, marketplaces = [], initial = null, saving, onSave,
 // ---------------------------------------------------------------------------
 // `actionsSlot` = the page header's button area (PositionSettingsPage) —
 // Add Account goes there, top right, instead of in a header of its own.
-export default function AccountNamesSection({ marketplaces = [], actionsSlot = null }) {
+// `onDeleted(company)` = an account and its data are gone (PositionSettingsPage
+//   → useDashboardSettings forgetAccount).
+export default function AccountNamesSection({ marketplaces = [], actionsSlot = null, onDeleted = null }) {
   const { addToast } = useToast();
 
   const [companies, setCompanies] = useState([]);
@@ -256,20 +275,23 @@ export default function AccountNamesSection({ marketplaces = [], actionsSlot = n
   // ------------------------------------------------------------------
   // Delete
   // ------------------------------------------------------------------
+  // The hub deletes the account and everything saved under it (its rows,
+  // its Account Name SKU costs, its ads lines); this page's settings copy
+  // drops the ads lines too (`onDeleted`), so a later Save can't put them
+  // back. 404 = it was already deleted elsewhere — its data with it.
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const res = await deleteCompany(deleteTarget.id);
-      if (!res.ok) {
+      const res = await deleteCompany({ id: deleteTarget.id, company: deleteTarget.company });
+      if (!res.ok && res.status !== 404) {
         addToast(res.data?.error || 'Could not delete account', 'error');
         return;
       }
       setCompanies((prev) => prev.filter((c) => c.id !== deleteTarget.id));
-      addToast(
-        `"${deleteTarget.company}" deleted — all data linked to this account has been removed`,
-        'success',
-      );
+      const sharedWith = res.data?.sharedWith;
+      if (!sharedWith) onDeleted?.(deleteTarget.company);
+      addToast(deletedMessage(deleteTarget.company, res), 'success');
       setDeleteTarget(null);
     } catch {
       addToast('Could not delete account — please try again', 'error');
@@ -396,8 +418,8 @@ export default function AccountNamesSection({ marketplaces = [], actionsSlot = n
         open={!!deleteTarget}
         title={`Delete "${deleteTarget?.company}"?`}
         description={
-          `All data linked to this account — uploaded rows, history snapshots, SKU costs — ` +
-          `will be permanently deleted. This cannot be undone.`
+          `Everything saved under this account will be permanently deleted: its uploaded orders, ` +
+          `the SKU costs set for this account, and its ads cost lines. This cannot be undone.`
         }
         confirmText={deleteTarget?.company}
         confirmLabel="Delete Account"
