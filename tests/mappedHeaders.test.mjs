@@ -44,15 +44,16 @@ test('a mapped Number header shows the % of the Formula header it maps to, not t
   const out = resolveTemplate(config, { canonicalRows: rows });
 
   const [row] = out.tableRows; // the SKU table
-  assert.equal(cell(row, MS_PCT), 22.22);
-  assert.equal(cell(row, PCT), 22.22); // was 200 (2 returns × 100)
-  assert.equal(cell(row, DOUBLE), 44.44); // a formula reading it gets the copied value
+  assert.equal(cell(row, MS_PCT), 22.222222); // worked out to 6 digits (precision.js)
+  assert.equal(cell(row, PCT), 22.222222); // was 200 (2 returns × 100)
+  assert.equal(row.cells[PCT.id].display, '22.222%'); // shown with 3
+  assert.equal(cell(row, DOUBLE), 44.444444); // a formula reading it gets the copied value
   assert.equal(cell(row, RETURN), 2); // a count: the same either way
   assert.equal(cell(row, QTY_MAPPED), 20); // a plain Number source: still added up
 
   const [node] = out.overviews.ov.tree; // an Overview row
   assert.equal(cell(node, PCT), cell(node, MS_PCT));
-  assert.equal(cell(node, PCT), 22.22);
+  assert.equal(cell(node, PCT), 22.222222);
   assert.equal(cell(node, RETURN), 2);
   assert.equal(cell(node, QTY_MAPPED), 20);
 });

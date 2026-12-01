@@ -6,6 +6,7 @@ import { isLoggedIn } from '@/lib/tokenStore';
 import { redirectToLogin } from '@/lib/authGate';
 import { listHistory, getRun, deleteRun } from '@/lib/profitLoss/apiClient';
 import { fmtAnyDate } from '@/lib/profitLoss/dates';
+import { fmtMoney } from '@/lib/profitLoss/fmt';
 import PlatformBadge from './PlatformBadge';
 
 // Slide-over list of saved runs. "Open" hands a full run back to the parent to
@@ -90,7 +91,7 @@ export default function HistoryDrawer({ open, onClose, onOpenRun }) {
                       Number(run.netProfitLoss) < 0 ? 'text-neg' : 'text-pos'
                     }`}
                   >
-                    ₹{Math.round(Number(run.netProfitLoss) || 0)}
+                    {fmtMoney(run.netProfitLoss, { symbol: true })}
                   </div>
                 </div>
                 <div className="mt-2 flex gap-2">

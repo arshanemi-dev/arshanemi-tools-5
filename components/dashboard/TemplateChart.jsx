@@ -6,6 +6,8 @@
 // shared time axis) and pie (>= 2 header slices). Data comes pre-computed from
 // lib/profitLoss/resolveTemplate.
 
+import { roundShow } from '@/lib/profitLoss/precision';
+
 const PALETTE = [
   'var(--color-action)',
   'var(--color-accent)',
@@ -22,7 +24,7 @@ const PAD = { t: 12, r: 12, b: 26, l: 40 };
 function niceNum(n) {
   const a = Math.abs(n);
   if (a >= 1000) return `${Math.round(n / 100) / 10}k`;
-  return `${Math.round(n * 10) / 10}`;
+  return `${roundShow(n)}`;
 }
 
 // `series` = [{ title, points: [{t, value}] }] — one per Graph Header,
@@ -142,7 +144,7 @@ function PieChart({ slices }) {
     const d = frac >= 0.999
       ? `M ${cx - r} ${cy} A ${r} ${r} 0 1 1 ${cx + r} ${cy} A ${r} ${r} 0 1 1 ${cx - r} ${cy}`
       : `M ${cx} ${cy} L ${p0[0]} ${p0[1]} A ${r} ${r} 0 ${large} 1 ${p1[0]} ${p1[1]} Z`;
-    arcs.push({ d, color: PALETTE[i % PALETTE.length], title: s.title, value: s.value, pct: Math.round(frac * 100) });
+    arcs.push({ d, color: PALETTE[i % PALETTE.length], title: s.title, value: s.value, pct: roundShow(frac * 100) });
   }
 
   return (
