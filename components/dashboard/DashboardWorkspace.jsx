@@ -60,7 +60,7 @@ const HistoryDrawer = dynamic(() => import('./HistoryDrawer'));
 const MergedCommonHeadersTable = dynamic(() => import('./MergedCommonHeadersTable'));
 const NextLevelSheetDebugger = dynamic(() => import('@/components/templateSettings/NextLevelSheetDebugger'));
 
-const DEFAULT_RANGE = { preset: '7d', ...rangeForPreset('7d') };
+const DEFAULT_RANGE = { preset: '1m', ...rangeForPreset('1m') }; // the dashboard opens (and Reset returns) to the last 1 month
 const DEFAULT_ADS = { mode: 'percent', value: 0 };
 const emptyResolved = { headers: [], tableRows: [], titleCardValues: {}, graphSeries: {}, overviews: {}, aggregate: {}, companyOptions: [], rowCount: 0, platforms: [] };
 const EMPTY_ROWS = [];
@@ -169,7 +169,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     addToast,
     onLoadedPreferences: (p) => {
       if (p.adsMode) setPending((s) => ({ ...s, ads: { mode: p.adsMode, value: p.adsValue ?? 0 } }));
-      if (p.defaultDatePreset) setPending((s) => ({ ...s, dateRange: { preset: p.defaultDatePreset, ...rangeForPreset(p.defaultDatePreset) } }));
+      // The saved defaultDatePreset is NOT put back: it is just whatever was
+      // picked when settings last saved, and it only ever reached the Date
+      // button, not the filter applied — the button read "7 Days" over a
+      // table of another range. The dashboard always opens on DEFAULT_RANGE.
       // SKU costs used to be saved in this settings row; whatever an account
       // still has there is handed to the costs table's hook, which moves it
       // across (once) and then says so — `legacyMoved`, below.

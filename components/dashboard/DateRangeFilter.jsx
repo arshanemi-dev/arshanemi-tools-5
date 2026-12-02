@@ -10,7 +10,7 @@ import { fmtAnyDate } from '@/lib/profitLoss/dates';
 // from/to inputs. Emits { preset, from, to }. The parent's "Apply" button is
 // what recomputes.
 export default function DateRangeFilter({ value, onChange }) {
-  const { preset = '7d', from = null, to = null } = value || {};
+  const { preset = '1m', from = null, to = null } = value || {};
   const [customFrom, setCustomFrom] = useState(from || '');
   const [customTo, setCustomTo] = useState(to || '');
   const [err, setErr] = useState('');

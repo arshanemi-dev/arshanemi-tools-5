@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Columns3, Download, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Columns3, Download, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { marketplaceColumns, withAddedMappings, withoutHeaderMappings, withoutMapping } from '@/lib/profitLoss/marketplaceHeaders';
 import { formulaUsages, headerNameProblem, headerUsages, withHeaderUpdate, withoutAutoImported, withoutHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery } from '@/lib/profitLoss/listSort';
@@ -10,6 +10,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import SectionHead from './SectionHead';
 import HeaderMappingTable, { OURS_ID } from './HeaderMappingTable';
 import HeaderEditModal from './HeaderEditModal';
+import HeaderFormulaInfoModal from './HeaderFormulaInfoModal';
 import HeaderGroupsRow, { Chip, GroupManageControls } from './HeaderGroupsRow';
 import MarketplaceFilterRow from './MarketplaceFilterRow';
 import { groupIdOf } from '@/lib/profitLoss/headerGroups';
@@ -57,6 +58,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   const active = headers.find((h) => h.id === activeId) || null;
   const [checked, setChecked] = useState(() => new Set()); // colKey(marketplaceId, column.key) — a File › Sheet › Header
   const [modal, setModal] = useState(null); // { mode: 'add' } | { mode: 'edit', id }
+  const [infoOpen, setInfoOpen] = useState(false); // Headers Formula Info
   const [deleteId, setDeleteId] = useState(null); // header awaiting the delete confirm (row or toolbar)
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState(DEFAULT_LIST_SORT);
@@ -432,8 +434,17 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
               <GroupManageControls g={headerGroups} headers={headers} pickedIds={oursPicked} onAssigned={clearOursPicked} />
             </>
           )}
+          {/* How formulas and mapping work + this template's own (HeaderFormulaInfoModal) */}
+          <button
+            type="button"
+            onClick={() => setInfoOpen(true)}
+            title="How to write formulas (with examples), how mapping works, and a check of this template’s formula and mapped headers"
+            className={`${btn} ml-auto border-accent/40 text-accent hover:bg-accent/5`}
+          >
+            <BookOpen size={14} /> Headers Formula Info
+          </button>
           {/* Our Headers Sheet — download to edit in Excel, upload to review and apply */}
-          <span className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-divider-light p-0.5">
+          <span className="inline-flex items-center gap-0.5 rounded-full border border-divider-light p-0.5">
             <span className="pl-2.5 pr-1 text-[12.5px] font-semibold text-foreground">Our Headers Sheet</span>
             <button
               type="button"
@@ -558,6 +569,10 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
           onClose={() => setModal(null)}
           onSave={saveModal}
         />
+      )}
+
+      {infoOpen && (
+        <HeaderFormulaInfoModal open headers={headers} groupOf={groupOfHeader} onClose={() => setInfoOpen(false)} />
       )}
 
       {importDiff && (
