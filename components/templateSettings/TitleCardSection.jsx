@@ -7,6 +7,7 @@ import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
 import TypeToggle from './TypeToggle';
 import FormulaEditor from './FormulaEditor';
+import { allHeaderSections } from '@/lib/profitLoss/formulaPicks';
 import SectionHead from './SectionHead';
 import NameField from './NameField';
 import ListSearchSort from './ListSearchSort';
@@ -16,7 +17,7 @@ import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSecti
 
 const FORMATS = ['money', 'int', 'pct', 'text'];
 
-function ValueEditor({ label, value, onChange, refNames, listNames, previewScope, dateNames }) {
+function ValueEditor({ label, value, onChange, refNames, listNames, sections, previewScope, dateNames }) {
   return (
     <div className="rounded-lg border border-divider bg-card p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -38,7 +39,7 @@ function ValueEditor({ label, value, onChange, refNames, listNames, previewScope
         </label>
       </div>
       {value.type === 'formula' ? (
-        <FormulaEditor value={value.formula || ''} onChange={(formula) => onChange({ ...value, formula })} refNames={refNames} listNames={listNames} previewScope={previewScope} dateNames={dateNames} />
+        <FormulaEditor value={value.formula || ''} onChange={(formula) => onChange({ ...value, formula })} refNames={refNames} listNames={listNames} sections={sections} previewScope={previewScope} dateNames={dateNames} />
       ) : (
         <input
           value={value.formula || ''}
@@ -77,6 +78,7 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
   const listNames = [...(config.headers || []).filter(isOurHeader).map((h) => h.name), ...AGGREGATE_BUILTIN_NAMES];
   const previewScope = Object.fromEntries(refNames.map((n) => [n, 100]));
   const dateNames = (config.headers || []).filter((h) => h.type === 'date').map((h) => h.name);
+  const sections = allHeaderSections(config); // the headers in columns, with their ids
 
   const addCard = () => {
     const item = makeTitleCard(`Title Card ${cards.length + 1}`);
@@ -171,6 +173,7 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
                   onChange={(v) => patchItem('titleCards', active.id, { mainValue: v })}
                   refNames={refNames}
                   listNames={listNames}
+                  sections={sections}
                   previewScope={previewScope}
                   dateNames={dateNames}
                 />
@@ -180,6 +183,7 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
                   onChange={(v) => patchItem('titleCards', active.id, { subValue: v })}
                   refNames={refNames}
                   listNames={listNames}
+                  sections={sections}
                   previewScope={previewScope}
                   dateNames={dateNames}
                 />

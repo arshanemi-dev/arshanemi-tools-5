@@ -416,3 +416,23 @@ test('the full-page formula builder lists that marketplace only: Our Headers, it
   // an Our Header's own row: Our Headers and the built-ins only
   assert.deepEqual(formulaPickSections(cfg, { ownName: 'Cancelled' }).map((s) => s.key), ['ours', 'builtin']);
 });
+
+test('Title Card formulas and Graph headers list every header in columns with ids: Our Headers, each marketplace’s own', async () => {
+  const { allHeaderSections } = await import('../lib/profitLoss/formulaPicks.js');
+  const cfg = {
+    headers: [
+      { id: 'h_st', name: 'Status', type: 'text' },
+      { id: 'h_ms', name: 'Meesho_Status', type: 'text', marketplaceLink: { headerId: 'h_st', marketplaceId: 'me' } },
+      { id: 'h_fl', name: 'Flipkart_Status', type: 'text', marketplaceLink: { headerId: 'h_st', marketplaceId: 'fl' } },
+      { id: 'h_x', name: 'ORDERS_NEFT ID', type: 'text', source: 'extracted' },
+    ],
+    marketplaces: [{ id: 'me', name: 'Meesho' }, { id: 'fl', name: 'Flipkart' }],
+  };
+  const forFormula = allHeaderSections(cfg);
+  assert.deepEqual(forFormula.map((s) => s.title), ['Our Headers', 'Meesho headers', 'Flipkart headers', 'Sheet headers (copied in)', 'Built in']);
+  assert.deepEqual(forFormula[1].items.map((i) => [i.label, i.id, i.insert]), [['Meesho_Status', 'h_ms', '[Meesho_Status]']]);
+  // a Graph picks headers by id — the built-ins aren't headers
+  const forGraph = allHeaderSections(cfg, { builtins: false, insertAs: 'id' });
+  assert.ok(!forGraph.some((s) => s.key === 'builtin'));
+  assert.equal(forGraph[0].items[0].insert, 'h_st');
+});

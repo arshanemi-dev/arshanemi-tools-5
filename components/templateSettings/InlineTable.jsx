@@ -497,14 +497,13 @@ export function RowPopup({ title, onClose, footer, maxWidth = 'max-w-3xl', child
   );
 }
 
-// The formula builder as a full page — over the page, the sidebar and a Full
-// Page section alike (put on <body>): every header it can name in columns
-// with their ids (`sections` — lib/profitLoss/formulaPicks.js), then the
-// operators and the formula. Its keys never reach the row being edited
-// (Enter there would save it); Esc closes it. The page behind doesn't scroll.
-function FormulaPopup({ title, value, names, listNames, dateNames, sections = null, onClose, onDone }) {
-  const [text, setText] = useState(value);
-  const previewScope = Object.fromEntries(names.map((n) => [n, 100]));
+// A full page over everything (put on <body> — above the page, the sidebar
+// and a Full Page section alike): a top bar with `title`, Cancel and the
+// `doneLabel` button, then `children`. Its keys never reach the row being
+// edited behind it (Enter there would save it); Esc closes it. The page
+// behind doesn't scroll. Shared by the formula builder and the Graph Headers
+// picker.
+export function FullPagePopup({ title, note = null, onClose, onDone, doneLabel = 'Use this', doneDisabled = false, children }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -519,23 +518,37 @@ function FormulaPopup({ title, value, names, listNames, dateNames, sections = nu
       className="fixed inset-0 z-[80] flex flex-col bg-background"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider px-4 py-2.5 sm:px-6">
-        <h2 className="min-w-0 truncate text-[15px] font-bold text-foreground">{title}</h2>
+        <div className="min-w-0">
+          <h2 className="truncate text-[15px] font-bold text-foreground">{title}</h2>
+          {note && <p className="truncate text-[11.5px] text-subtle">{note}</p>}
+        </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={onClose} title="Close without using it (Esc)" className="inline-flex items-center gap-1 rounded-full border border-divider px-4 py-1.5 text-[13px] font-medium text-muted hover:bg-card-hover">
             <X size={14} /> Cancel
           </button>
-          <button type="button" onClick={() => onDone(text)} className="inline-flex items-center gap-1.5 rounded-full bg-action px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-action-hover">
-            <Check size={14} /> Use this formula
+          <button type="button" onClick={onDone} disabled={doneDisabled} className="inline-flex items-center gap-1.5 rounded-full bg-action px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-action-hover disabled:opacity-50">
+            <Check size={14} /> {doneLabel}
           </button>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        <div className="space-y-3">
-          <FormulaEditor value={text} onChange={setText} refNames={names} listNames={listNames} sections={sections} tall previewScope={previewScope} dateNames={dateNames} />
-          <p className="text-[11.5px] text-subtle">The row is saved with its own Save ✓ (or the Save bar above the table) — this only fills in the formula.</p>
-        </div>
+        <div className="space-y-3">{children}</div>
       </div>
     </div>,
     document.body,
+  );
+}
+
+// The formula builder as a full page: every header it can name in columns
+// with their ids (`sections` — lib/profitLoss/formulaPicks.js), then the
+// operators and the formula.
+function FormulaPopup({ title, value, names, listNames, dateNames, sections = null, onClose, onDone }) {
+  const [text, setText] = useState(value);
+  const previewScope = Object.fromEntries(names.map((n) => [n, 100]));
+  return (
+    <FullPagePopup title={title} onClose={onClose} onDone={() => onDone(text)} doneLabel="Use this formula">
+      <FormulaEditor value={text} onChange={setText} refNames={names} listNames={listNames} sections={sections} tall previewScope={previewScope} dateNames={dateNames} />
+      <p className="text-[11.5px] text-subtle">The row is saved with its own Save ✓ (or the Save bar above the table) — this only fills in the formula.</p>
+    </FullPagePopup>
   );
 }

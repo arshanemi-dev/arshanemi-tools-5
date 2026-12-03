@@ -1,21 +1,23 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, ListChecks, Plus } from 'lucide-react';
+import { ListChecks, Plus } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { CHART_LABELS, CHART_TYPES, HEADER_DESCRIPTION_MAX_WORDS, TIME_UNITS, capWords, isDuplicateName, makeGraph } from '@/data/templateSchema';
 import { headerPickerOptions } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
 import { itemUsages, withoutGraph } from '@/lib/profitLoss/sectionItems';
-import HeaderPickerStrip from './HeaderPickerStrip';
+import GraphHeadersPage from './GraphHeadersPage';
 import ListSearchSort from './ListSearchSort';
-import InlineTable, { CellArea, CellInput, CellSelect, Muted, RowPopup, Tag } from './InlineTable';
+import InlineTable, { CellArea, CellInput, CellSelect, Muted, Tag } from './InlineTable';
 
 // Graph › New — every graph in one table, edited in place:
 //   Id | Graph Name | Graph Headers | Hover Description | Details | Edit / Delete / Save
-// A graph has no formula of its own — it plots the headers picked (the
-// Graph Headers popup is the Current view's ordered picker). The Hover
+// A graph has no formula of its own — it plots the headers picked: "Pick
+// headers" opens them on a full page like the formula builder (GraphHeadersPage
+// — every header in columns with its id, click to add / take off, the picked
+// ones in order below). The Hover
 // Description is the ⓘ beside the graph's title on the dashboard
 // (GraphStrip). Details = chart type, time bucket and the admin's notes.
 
@@ -35,28 +37,6 @@ const valuesOf = (g) => ({
 });
 const BLANK = valuesOf({});
 const needed = (chartType) => (chartType === 'pie' ? 2 : 1);
-
-function HeadersPopup({ options, value, onClose, onDone }) {
-  const [ids, setIds] = useState(value);
-  return (
-    <RowPopup
-      title="Graph Headers"
-      onClose={onClose}
-      maxWidth="max-w-xl"
-      footer={(
-        <div className="flex w-full justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-full border border-divider px-4 py-1.5 text-[13px] font-medium text-muted hover:bg-card-hover">Cancel</button>
-          <button type="button" onClick={() => onDone(ids)} className="inline-flex items-center gap-1.5 rounded-full bg-action px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-action-hover">
-            <Check size={14} /> Use these
-          </button>
-        </div>
-      )}
-    >
-      <HeaderPickerStrip label="Graph Header" options={options} selectedIds={ids} onChange={setIds} />
-      <p className="text-[11.5px] text-subtle">Top = first. The row is saved with its own Save ✓.</p>
-    </RowPopup>
-  );
-}
 
 export default function GraphTable({ draft, activeId = null, onActiveId = () => {}, full = false }) {
   const { addToast } = useToast();
@@ -100,8 +80,10 @@ export default function GraphTable({ draft, activeId = null, onActiveId = () => 
             <ListChecks size={12} /> Pick headers
           </button>
           {picking && (
-            <HeadersPopup
-              options={options}
+            <GraphHeadersPage
+              config={config}
+              title={`Graph Headers — ${v.name || g.name || 'new graph'}`}
+              chartType={v.chartType}
               value={v.headerIds}
               onClose={() => setPicking(false)}
               onDone={(headerIds) => { set({ headerIds }); setPicking(false); }}

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { AGGREGATE_BUILTIN_NAMES, FORMATS, HEADER_DESCRIPTION_MAX_WORDS, capWords, isDuplicateName, makeTitleCard } from '@/data/templateSchema';
 import { isOurHeader } from '@/lib/profitLoss/headerUsage';
+import { allHeaderSections } from '@/lib/profitLoss/formulaPicks';
 import { matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
 import { itemUsages, withoutTitleCard } from '@/lib/profitLoss/sectionItems';
 import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaNoteText, Muted, Tag } from './InlineTable';
@@ -51,6 +52,9 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
   const names = [...headers.map((h) => h.name), ...AGGREGATE_BUILTIN_NAMES];
   const listNames = [...headers.filter(isOurHeader).map((h) => h.name), ...AGGREGATE_BUILTIN_NAMES];
   const dateNames = headers.filter((h) => h.type === 'date').map((h) => h.name);
+  // The full-page formula builder's columns: Our Headers, each marketplace's
+  // own headers, the built-ins — with their ids (lib/profitLoss/formulaPicks.js).
+  const sections = useMemo(() => allHeaderSections({ headers: config.headers, marketplaces: config.marketplaces }), [config.headers, config.marketplaces]);
 
   const valueCell = (slot, card) => function valueCellOf({ editing, values: v, set, focus }) {
     const type = editing ? v[`${slot}Type`] : card[`${slot}Value`]?.type || 'formula';
@@ -58,7 +62,7 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
     const label = `${slot === 'main' ? 'Main' : 'Sub'} value — ${v.name || card.name || 'new title card'}`;
     if (editing) {
       return type === 'formula'
-        ? <FormulaCell value={text} onChange={(f) => set({ [slot]: f })} autoFocus={focus} title={label} names={names} listNames={listNames} dateNames={dateNames} placeholder="e.g. SUM([Settlement])" />
+        ? <FormulaCell value={text} onChange={(f) => set({ [slot]: f })} autoFocus={focus} title={label} names={names} listNames={listNames} dateNames={dateNames} sections={sections} placeholder="e.g. SUM([Settlement])" />
         : <CellInput value={text} onChange={(f) => set({ [slot]: f })} autoFocus={focus} placeholder={type === 'number' ? 'e.g. 0' : 'text'} label={label} />;
     }
     if (!String(text).trim()) return <Muted>—</Muted>;

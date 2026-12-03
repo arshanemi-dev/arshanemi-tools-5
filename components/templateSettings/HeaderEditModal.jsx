@@ -9,6 +9,7 @@ import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { finalHeaderName, linkOf, splitMarketplacePrefix } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import TypeToggle from './TypeToggle';
 import FormulaEditor from './FormulaEditor';
+import { formulaPickSections } from '@/lib/profitLoss/formulaPicks';
 
 const FORMATS = ['money', 'int', 'pct', 'text'];
 
@@ -57,6 +58,8 @@ export default function HeaderEditModal({ open, header = null, headers = [], usa
     : { type: builtInType, formula: '', format: builtInType === 'text' ? 'text' : form.format === 'text' ? 'money' : form.format || 'money' });
 
   const others = headers.filter((h) => h.id !== form.id);
+  // The builder's columns, as an Our Header's own row has them: Our Headers and the built-ins, with their ids.
+  const sections = formulaPickSections({ headers: others });
   const refNames = [...others.map((h) => h.name), ...AGGREGATE_BUILTIN_NAMES];
   const listNames = [...others.filter(isOurHeader).map((h) => h.name), ...AGGREGATE_BUILTIN_NAMES]; // Header List: Our Headers only
   const previewScope = Object.fromEntries(refNames.map((n) => [n, 100]));
@@ -234,6 +237,7 @@ export default function HeaderEditModal({ open, header = null, headers = [], usa
           onChange={(formula) => set({ formula })}
           refNames={refNames}
           listNames={listNames}
+          sections={sections}
           previewScope={previewScope}
           dateNames={dateNames}
         />

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { aggregateCalls, describeCall, evaluateFormulaTyped } from '@/lib/profitLoss/formula';
 import { fmtTyped } from '@/lib/profitLoss/fmt';
 import { namesSection } from '@/lib/profitLoss/formulaPicks';
@@ -11,8 +11,10 @@ import CountFilterPanel from './CountFilterPanel';
 // formulaPicks.js — Our Headers, the marketplace's own headers and sheet
 // columns, each with its id), with one search over all of them. A click puts
 // it in at the cursor. `tall` = the full-page builder: the columns get most
-// of the screen.
-function HeaderPicker({ sections, onPick, disabled, tall }) {
+// of the screen. Also the Graph Headers page: `picked` (a Set of item keys)
+// marks the ones already chosen ✓ — a click there adds or takes one off —
+// and `hint` says what a click does.
+export function HeaderPicker({ sections, onPick, disabled = false, tall = false, picked = null, hint = 'click one to add it at the cursor' }) {
   const [q, setQ] = useState('');
   const s = q.trim().toLowerCase();
   const shown = useMemo(() => sections.map((sec) => ({
@@ -40,7 +42,7 @@ function HeaderPicker({ sections, onPick, disabled, tall }) {
             </button>
           )}
         </div>
-        <span className="text-[11.5px] text-subtle">{s ? `${total} found · ` : ''}click one to add it at the cursor</span>
+        <span className="text-[11.5px] text-subtle">{s ? `${total} found · ` : ''}{hint}</span>
       </div>
       <div className={`grid grid-cols-1 gap-px bg-divider ${cols}`}>
         {shown.map((sec) => (
@@ -50,15 +52,19 @@ function HeaderPicker({ sections, onPick, disabled, tall }) {
             </p>
             <ul className={`overflow-y-auto p-1 ${tall ? 'h-[40vh]' : 'max-h-56'}`}>
               {!sec.items.length && <li className="px-2 py-2 text-[11.5px] text-subtle">{s ? 'Nothing matches.' : 'None.'}</li>}
-              {sec.items.map((it) => (
+              {sec.items.map((it) => {
+                const on = !!picked?.has(it.key);
+                return (
                 <li key={it.key}>
                   <button
                     type="button"
                     disabled={disabled || !it.insert}
                     onClick={() => onPick(it)}
                     title={it.hint}
-                    className="flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1 text-left hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                    aria-pressed={picked ? on : undefined}
+                    className={`flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1 text-left disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${on ? 'bg-action-soft/60 hover:bg-action-soft' : 'hover:bg-card-hover'}`}
                   >
+                    {picked && <Check size={13} className={`mt-0.5 shrink-0 ${on ? 'text-action' : 'text-transparent'}`} />}
                     {it.id && <code className="mt-px shrink-0 rounded bg-action-soft px-1 font-mono text-[10px] font-semibold text-action">{it.id}</code>}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] text-foreground">{it.label}</span>
@@ -66,7 +72,8 @@ function HeaderPicker({ sections, onPick, disabled, tall }) {
                     </span>
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </div>
         ))}

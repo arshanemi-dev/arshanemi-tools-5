@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ListChecks, Plus } from 'lucide-react';
 import { CHART_TYPES, CHART_LABELS, TIME_UNITS, makeGraph } from '@/data/templateSchema';
 import { headerPickerOptions } from '@/lib/profitLoss/headerUsage';
-import HeaderPickerStrip from './HeaderPickerStrip';
+import GraphHeadersPage from './GraphHeadersPage';
 import GraphPreviewChart from './GraphPreviewChart';
 import SectionHead from './SectionHead';
 import NameField from './NameField';
@@ -31,6 +31,8 @@ export default function GraphSection({ draft, activeId: activeIdProp, onActiveId
   const [full, setFull] = useFullPage('section-graph');
 
   const headerOpts = headerPickerOptions(headers); // every header, sheet columns flagged
+  const nameOf = new Map(headerOpts.map((o) => [o.id, o.name]));
+  const [picking, setPicking] = useState(false); // the full-page Graph Headers picker
   const isPie = active?.chartType === 'pie';
   const minNeeded = isPie ? 2 : 1;
   const pickedHeaders = (active?.headerIds || []).map((id) => headers.find((h) => h.id === id)).filter(Boolean);
@@ -101,7 +103,32 @@ export default function GraphSection({ draft, activeId: activeIdProp, onActiveId
                     <span className="text-[12px] font-semibold text-foreground">Graph Header{isPie ? 's' : ''}</span>
                     <span className="text-[11px] text-subtle">{pickedHeaders.length} picked</span>
                   </div>
-                  <HeaderPickerStrip label="Graph Header" options={headerOpts} selectedIds={active.headerIds || []} onChange={(headerIds) => patchItem('graphs', active.id, { headerIds })} />
+                  {/* Picked on a full page like the formula builder (GraphHeadersPage) — here, in order. */}
+                  <ol className="flex flex-wrap gap-1">
+                    {(active.headerIds || []).map((id, i) => (
+                      <li key={id} title={id} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11.5px] ${nameOf.has(id) ? 'border-link/30 bg-link/10 text-link' : 'border-neg/30 bg-neg/10 text-neg'}`}>
+                        <span className="tabular-nums text-subtle">{i + 1}.</span> {nameOf.get(id) || 'missing'}
+                      </li>
+                    ))}
+                    {!(active.headerIds || []).length && <li className="text-[11.5px] text-subtle">None picked yet.</li>}
+                  </ol>
+                  <button
+                    type="button"
+                    onClick={() => setPicking(true)}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft"
+                  >
+                    <ListChecks size={12} /> Pick headers
+                  </button>
+                  {picking && (
+                    <GraphHeadersPage
+                      config={config}
+                      title={`Graph Headers — ${active.name || 'graph'}`}
+                      chartType={active.chartType}
+                      value={active.headerIds || []}
+                      onClose={() => setPicking(false)}
+                      onDone={(headerIds) => { patchItem('graphs', active.id, { headerIds }); setPicking(false); }}
+                    />
+                  )}
                   {pickedHeaders.length < minNeeded && (
                     <p className="mt-1.5 text-[11px] text-neg">
                       {isPie ? 'A pie needs at least 2 headers.' : 'Pick at least 1 header.'}
