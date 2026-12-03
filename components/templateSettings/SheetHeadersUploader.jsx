@@ -9,6 +9,8 @@ import {
 } from '@/lib/sheet/sheetHeaders';
 import { rowOverrideFor } from '@/lib/sheet/rowOverride';
 import { slotExtractedHeaders } from '@/lib/profitLoss/marketplaceHeaders';
+import { keepHeaderIds } from '@/lib/profitLoss/headerIds';
+import { templateLayoutFor } from '@/lib/profitLoss/paymentTemplates';
 import { useToast } from '@/components/admin/Toast';
 import SheetListRow from './SheetListRow';
 import HeaderColumns from './HeaderColumns';
@@ -55,12 +57,29 @@ export default function SheetHeadersUploader({ slot, onSave, saving = false }) {
     try {
       const wb = await readSheetsForHeaders(file);
       if (!wb.sheets.length) { addToast(`No sheets found in ${file.name}`, 'error'); return; }
-      // Start from what this slot saved last time for a same-named sheet.
+      // A known report (payment templates — e.g. Meesho's Payment file): its
+      // sheets start from the settings that report needs — Disclaimer not
+      // read, header row 2, values from row 4 past Meesho's formula row.
+      let known = null;
+      if (!wb.isPdf && wb.sheets.length > 1) {
+        try {
+          const seed = (await import('@/data/paymentTemplates.json')).default;
+          known = templateLayoutFor(wb.sheets.map((s) => s.name), seed);
+        } catch { /* no template — every sheet on auto */ }
+      }
+      // Start from what this slot saved last time for a same-named sheet —
+      // when that was set by hand (not read, or its own rows). A sheet left
+      // on auto takes the known report's settings instead.
       const prev = Object.fromEntries((slot.sheets || []).map((s) => [s.name, s]));
       const next = {};
+      let fromReport = 0;
       let sheets = wb.sheets;
       for (const s of wb.sheets) {
-        const p = prev[s.name];
+        const own = prev[s.name];
+        const ownIsSet = own && (own.include === false || own.headerIndexAuto === false || !!own.valueSpec);
+        const t = known?.sheets.get(String(s.name).trim().toLowerCase());
+        const p = ownIsSet || !t ? own : t;
+        if (p === t && t) fromReport += 1;
         const orientation = p?.orientation === 'column' && !wb.isPdf ? 'column' : 'row';
         const savedHeaders = p && p.headerIndexAuto === false ? (p.headerIndexes?.length ? p.headerIndexes : [p.headerIndex].filter(Boolean)) : null;
         next[s.name] = {
@@ -71,7 +90,7 @@ export default function SheetHeadersUploader({ slot, onSave, saving = false }) {
         };
         if (orientation === 'column') sheets = sheets.map((x) => (x.name === s.name ? withOrientation(x, 'column') : x));
       }
-      setPending({ ...wb, sheets });
+      setPending({ ...wb, sheets, known: fromReport ? { ...known, count: fromReport } : null });
       setCfg(next);
     } catch {
       addToast('Could not read that file', 'error');
@@ -106,7 +125,7 @@ export default function SheetHeadersUploader({ slot, onSave, saving = false }) {
   };
 
   async function saveAll() {
-    const sheets = pending.sheets.map((s) => {
+    const read = pending.sheets.map((s) => {
       const c = cfg[s.name] || {};
       const { headerIndexes, valueSpec } = settingsOf(c);
       const r = results[s.name];
@@ -122,8 +141,16 @@ export default function SheetHeadersUploader({ slot, onSave, saving = false }) {
         valueTo: r.valueTo,
         headers: r.headers,
         dataCount: r.dataCount,
+        // Each header's legend-line formula / description and its column
+        // letter (sheetHeaders.js) — the All Marketplaces table shows them.
+        formulas: r.formulas || {},
+        formulaRows: r.formulaRows || [],
+        cells: r.cells || {},
       };
     });
+    // Every header still there keeps its Header Id ("ms-12") from this
+    // file's last save; new ones are numbered by the draft (withAllHeaderIds).
+    const sheets = keepHeaderIds(read, slot.sheets?.length ? slot.sheets : [{ name: slot.sheetNameHint || null, headerIds: slot.headerIds || {} }]);
     const included = sheets.filter((s) => s.include);
     // What the slot is read and mapped by is each sheet's own `headers`
     // (above). extractedHeaders is every included sheet's headers one sheet
@@ -181,6 +208,17 @@ export default function SheetHeadersUploader({ slot, onSave, saving = false }) {
               <X size={12} /> Cancel
             </button>
           </div>
+
+          {pending.known && (
+            <p className="rounded-lg border border-action/30 bg-action-soft/40 px-3 py-2 text-[12px] text-foreground">
+              Looks like the <span className="font-semibold">{pending.known.marketplace} {pending.known.label}</span> report — {pending.known.count} sheet
+              {pending.known.count === 1 ? '' : 's'} set the way it needs: which sheets to read
+              {pending.sheets.some((s) => cfg[s.name]?.include === false)
+                ? ` (not read: ${pending.sheets.filter((s) => cfg[s.name]?.include === false).map((s) => s.name).join(', ')})`
+                : ''}
+              , Header Row and Value Row. Change any box if this file is different.
+            </p>
+          )}
 
           <div className="overflow-x-auto rounded-lg border border-divider bg-background">
             <table className="w-full min-w-[640px]">

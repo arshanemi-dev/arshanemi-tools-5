@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import {
-  Check, ChevronDown, ChevronRight, Globe, Loader2, Pencil, Plus, Search, Settings, Store, Trash2, X,
+  Check, ChevronDown, ChevronRight, Globe, Loader2, Pencil, Plus, Search, Settings, Store, Table, Trash2, X,
 } from 'lucide-react';
 import {
   makeFileSlot, makeGraph, makeOverviewTab, makeTitleCard,
@@ -132,6 +132,23 @@ function GlobalSettingsBlock({ active, onOpen }) {
     >
       <Globe size={13} /> Global Settings
       <span className="text-[11px] font-normal text-subtle">· Header · Graph · Title Card · Tab · Overview</span>
+    </button>
+  );
+}
+
+// ── All Marketplaces — every marketplace › file › sheet header and its
+// Header Id in one table (MarketplaceFilesSection) ──────────────────────────
+function AllMarketplacesBlock({ active, onOpen }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`flex w-full items-center gap-1.5 border-b border-divider px-3.5 py-2.5 text-left text-[12.5px] font-bold hover:bg-card-hover ${
+        active ? 'bg-accent/10 text-foreground' : 'text-foreground'
+      }`}
+    >
+      <Table size={13} /> All Marketplaces
+      <span className="text-[11px] font-normal text-subtle">· Files · Header Ids</span>
     </button>
   );
 }
@@ -366,7 +383,7 @@ function StaticRow({ label, count, active, onClick }) {
 }
 
 export default function BuilderSidebar({
-  activeArea, onOpenGlobal, globalDraft,
+  activeArea, onOpenGlobal, onOpenAll = () => {}, globalDraft,
   draft, selection, onSelect, onOpenSection = () => {},
   templates, activeTemplateId, onSwitchTemplate, onAddMarketplace, onRenameMarketplace, onDeleteMarketplace,
   mobileOpen = false, onCloseMobile = () => {},
@@ -429,6 +446,8 @@ export default function BuilderSidebar({
         </div>
 
         <GlobalSettingsBlock active={isGlobal} onOpen={onOpenGlobal} />
+
+        <AllMarketplacesBlock active={activeArea === 'all'} onOpen={() => { onOpenAll(); onCloseMobile(); }} />
 
         <MarketplacesBlock
           templates={templates}

@@ -12,7 +12,11 @@ import { Muted } from './InlineTable';
 // marketplace's for an Our Header's own (`showMarketplace` then names each
 // one's marketplace). `value` = the ticked picks.
 
-const nameOf = (c, showMarketplace) => `${showMarketplace ? `${c.marketplace} › ` : ''}${c.label}`;
+// Hover text: "ms-12 — Meesho › Payment File › Order Payments › Sub Order No".
+const nameOf = (c) => `${c.hid ? `${c.hid} — ` : ''}${c.path || `${c.marketplace} › ${c.label}`}`;
+// A chip: its Header Id and name ("ms-12 Sub Order No"); without an id yet,
+// the marketplace (when the list mixes them) and name as before.
+const chipText = (c, showMarketplace) => (c.hid ? `${c.hid} ${c.name || c.column.name}` : `${showMarketplace ? `${c.marketplace}: ` : ''}${c.column.name}`);
 
 // View: the columns, short — the column name, its file › sheet on hover.
 export function ReadsChips({ picks, byKey, showMarketplace = false, max = 4 }) {
@@ -22,11 +26,11 @@ export function ReadsChips({ picks, byKey, showMarketplace = false, max = 4 }) {
     <span className="flex flex-wrap items-center gap-1">
       <span className="text-[10.5px] text-subtle">Reads</span>
       {list.slice(0, max).map((c) => (
-        <span key={c.key} title={nameOf(c, true)} className="inline-flex max-w-full items-center truncate rounded-full border border-link/30 bg-link/10 px-1.5 py-px text-[10.5px] font-medium text-link">
-          {showMarketplace ? `${c.marketplace}: ` : ''}{c.column.name}
+        <span key={c.key} title={nameOf(c)} className="inline-flex max-w-full items-center truncate rounded-full border border-link/30 bg-link/10 px-1.5 py-px text-[10.5px] font-medium text-link">
+          {chipText(c, showMarketplace)}
         </span>
       ))}
-      {list.length > max && <span className="text-[10.5px] text-subtle" title={list.slice(max).map((c) => nameOf(c, true)).join('\n')}>+{list.length - max}</span>}
+      {list.length > max && <span className="text-[10.5px] text-subtle" title={list.slice(max).map((c) => nameOf(c)).join('\n')}>+{list.length - max}</span>}
     </span>
   );
 }
@@ -66,9 +70,18 @@ function FullScreenPicker({ title, onClose, children }) {
 export default function ReadsFromCell({ choices, byKey, value = [], onChange, ownName = '', showMarketplace = false, title = 'Reads from' }) {
   const [open, setOpen] = useState(false);
   const picked = value.map((k) => byKey.get(k)).filter(Boolean);
+  // Each column like the All Marketplaces table: its Header Id, its name,
+  // and under them its path Marketplace › File › Sheet › Header (+ what it
+  // already feeds).
   const options = choices.map((c) => {
     const others = c.mappedTo.filter((n) => n !== ownName);
-    return { value: c.key, label: `${nameOf(c, showMarketplace)}${others.length ? `  → ${others.join(', ')}` : ''}`, muted: others.length > 0 };
+    return {
+      value: c.key,
+      badge: c.hid || undefined,
+      label: c.name || c.column.name,
+      hint: `${c.path}${others.length ? `  → ${others.join(', ')}` : ''}`,
+      muted: others.length > 0,
+    };
   });
   return (
     <div className="flex flex-col gap-1 rounded-md border border-dashed border-divider-light p-1.5">
@@ -87,7 +100,7 @@ export default function ReadsFromCell({ choices, byKey, value = [], onChange, ow
         <span className="flex flex-wrap gap-1">
           {picked.map((c) => (
             <span key={c.key} className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-link/30 bg-link/10 px-1.5 py-px text-[10.5px] text-link">
-              <span className="min-w-0 truncate" title={nameOf(c, true)}>{showMarketplace ? `${c.marketplace}: ` : ''}{c.column.name}</span>
+              <span className="min-w-0 truncate" title={nameOf(c)}>{chipText(c, showMarketplace)}</span>
               <button type="button" onClick={() => onChange(value.filter((k) => k !== c.key))} aria-label={`Stop reading ${c.label}`} className="shrink-0 rounded p-0.5 hover:bg-neg/10 hover:text-neg">
                 <X size={9} />
               </button>

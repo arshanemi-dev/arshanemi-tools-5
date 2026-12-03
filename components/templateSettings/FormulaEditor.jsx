@@ -1,10 +1,79 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import SearchSelect from '@/components/dashboard/SearchSelect';
+import { useMemo, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
 import { aggregateCalls, describeCall, evaluateFormulaTyped } from '@/lib/profitLoss/formula';
 import { fmtTyped } from '@/lib/profitLoss/fmt';
+import { namesSection } from '@/lib/profitLoss/formulaPicks';
 import CountFilterPanel from './CountFilterPanel';
+
+// Everything a formula can name, column by column (lib/profitLoss/
+// formulaPicks.js — Our Headers, the marketplace's own headers and sheet
+// columns, each with its id), with one search over all of them. A click puts
+// it in at the cursor. `tall` = the full-page builder: the columns get most
+// of the screen.
+function HeaderPicker({ sections, onPick, disabled, tall }) {
+  const [q, setQ] = useState('');
+  const s = q.trim().toLowerCase();
+  const shown = useMemo(() => sections.map((sec) => ({
+    ...sec,
+    items: s ? sec.items.filter((it) => [it.label, it.id, it.sub].some((t) => String(t || '').toLowerCase().includes(s))) : sec.items,
+  })), [sections, s]);
+  const total = shown.reduce((n, sec) => n + sec.items.length, 0);
+  const cols = { 1: 'sm:grid-cols-1', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 lg:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4' }[Math.min(4, sections.length)] || 'sm:grid-cols-2';
+  return (
+    <div className="rounded-xl border border-divider bg-card">
+      <div className="flex flex-wrap items-center gap-2 border-b border-divider px-3 py-2">
+        <div className="relative min-w-[14rem] flex-1">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            disabled={disabled}
+            placeholder="Search headers, ids (hdr_…, ms-12), sheet columns…"
+            aria-label="Search what the formula can use"
+            className="h-8 w-full rounded-full border border-divider bg-background pl-8 pr-8 text-[12.5px] focus:border-accent focus:outline-none"
+          />
+          {q && (
+            <button type="button" onClick={() => setQ('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-subtle hover:text-foreground">
+              <X size={12} />
+            </button>
+          )}
+        </div>
+        <span className="text-[11.5px] text-subtle">{s ? `${total} found · ` : ''}click one to add it at the cursor</span>
+      </div>
+      <div className={`grid grid-cols-1 gap-px bg-divider ${cols}`}>
+        {shown.map((sec) => (
+          <div key={sec.key} className="flex min-w-0 flex-col bg-card">
+            <p className="sticky top-0 border-b border-divider bg-card px-3 py-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-muted">
+              {sec.title} <span className="font-normal normal-case tracking-normal text-subtle">· {sec.items.length}</span>
+            </p>
+            <ul className={`overflow-y-auto p-1 ${tall ? 'h-[40vh]' : 'max-h-56'}`}>
+              {!sec.items.length && <li className="px-2 py-2 text-[11.5px] text-subtle">{s ? 'Nothing matches.' : 'None.'}</li>}
+              {sec.items.map((it) => (
+                <li key={it.key}>
+                  <button
+                    type="button"
+                    disabled={disabled || !it.insert}
+                    onClick={() => onPick(it)}
+                    title={it.hint}
+                    className="flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1 text-left hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                  >
+                    {it.id && <code className="mt-px shrink-0 rounded bg-action-soft px-1 font-mono text-[10px] font-semibold text-action">{it.id}</code>}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] text-foreground">{it.label}</span>
+                      {it.sub && <span className="block truncate text-[10.5px] text-subtle">{it.sub}</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // The token strip, in groups. [shown, inserted, hint]
 const TOKENS = [
@@ -36,13 +105,14 @@ const AGGREGATES = [
   ['VALUE', 'Value', 'Take a column’s value itself (text too) — every distinct value when they differ'],
 ];
 
-// The formula builder from the Header design, stacked in three rows: a Header
-// List dropdown (searchable) with Copy / Paste, then the operator token strip, then the
-// formula field + helper + live preview. Used by Header / Title Card (×2) /
-// Graph Data. `refNames` are the names a [bracket] can point at;
-// `previewScope` (optional) is a { name: number } map for the live result.
-// Copy puts the picked header's [Name] on the clipboard; Paste drops it in at
-// the cursor. Sum / Count open CountFilterPanel — the aggregate operators
+// The formula builder from the Header design, stacked in three rows: every
+// header it can name, column by column with their ids (HeaderPicker — a
+// click drops one in at the cursor; `sections` from lib/profitLoss/
+// formulaPicks.js, else `listNames` as one list), then the operator token
+// strip, then the formula field + helper + live preview. Used by Header /
+// Title Card (×2) / Graph Data. `refNames` are the names a [bracket] can
+// point at; `previewScope` (optional) is a { name: number } map for the live
+// result. `tall` = the full-page builder. Sum / Count open CountFilterPanel — the aggregate operators
 // (lib/profitLoss/formula.js: SUM, COUNT, AVG, MIN, MAX, VALUE) that reduce a
 // column across every row in the current group, over every row or only the
 // rows where a header has the typed values — SUM([Settlement], [Status],
@@ -50,11 +120,12 @@ const AGGREGATES = [
 // Today drops in TODAY() — today's date. `dateNames` (optional) = the
 // headers that are Dates, so the live result can show what date maths gives:
 // one Date minus another, or TODAY() minus one, is a number of days.
-// `listNames` (optional) narrows only the Header List dropdown — e.g. to Our
-// Headers — while `refNames` stays the full set the live preview resolves.
-export default function FormulaEditor({ value = '', onChange, refNames = [], listNames = refNames, previewScope, dateNames = [], placeholder = 'ed.abc&123*dss', disabled = false }) {
+// `listNames` (optional) narrows only what is listed — e.g. to Our Headers —
+// while `refNames` stays the full set the live preview resolves.
+export default function FormulaEditor({ value = '', onChange, refNames = [], listNames = refNames, sections = null, tall = false, previewScope, dateNames = [], placeholder = 'ed.abc&123*dss', disabled = false }) {
   const inputRef = useRef(null);
-  const [pick, setPick] = useState('');
+  const [pick, setPick] = useState(''); // the header last added from the list — Total and Sum / Count start from it
+  const lists = useMemo(() => sections || namesSection(listNames), [sections, listNames]);
   const [panelFn, setPanelFn] = useState(null); // 'SUM' | 'COUNT' — which button opened the builder
 
   // `text` goes in at the cursor and `after` right behind it, the cursor
@@ -95,30 +166,19 @@ export default function FormulaEditor({ value = '', onChange, refNames = [], lis
     : null;
   const preview = result ? (result.kind === 'date' || result.kind === 'days' ? fmtTyped(result.value, result.kind) : result.value) : null;
   const token = 'flex h-8 min-w-8 items-center justify-center rounded-full border border-divider-light bg-background px-2 text-[13px] text-muted hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-40';
-  const ghost = 'h-9 rounded-full border border-divider-light bg-background px-3 text-[13px] text-muted hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchSelect
-          value={pick}
-          options={listNames.map((n) => ({ value: n, label: n }))}
-          onChange={setPick}
-          placeholder="Header List"
-          searchPlaceholder="Search headers…"
-          ariaLabel="Header List"
-          disabled={disabled}
-          className="w-full max-w-xs"
-          panelClass="w-full min-w-[15rem]"
-          triggerClass="flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-divider bg-card px-3 text-left text-[13px] text-foreground hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-40"
-        />
-        <button type="button" onClick={() => pick && navigator.clipboard?.writeText(`[${pick}]`)} disabled={disabled || !pick} className={ghost}>
-          Copy
-        </button>
-        <button type="button" onClick={() => pick && insert(`[${pick}]`)} disabled={disabled || !pick} className={ghost}>
-          Paste
-        </button>
-      </div>
+      <HeaderPicker
+        sections={lists}
+        disabled={disabled}
+        tall={tall}
+        onPick={(it) => {
+          if (!it.insert) return;
+          insert(it.insert);
+          setPick(it.insert.replace(/^\[|\]$/g, ''));
+        }}
+      />
 
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-divider bg-card px-3 py-2">
         {TOKENS.map(([label, text, hint]) => (
@@ -146,7 +206,7 @@ export default function FormulaEditor({ value = '', onChange, refNames = [], lis
         </button>
         <button
           type="button"
-          title="TOTAL([Header]) — that header's value on the table's TOTAL row. [Profit] / TOTAL([Profit]) * 100 is each row's share. Pick a header in the Header List first to drop it in."
+          title="TOTAL([Header]) — that header's value on the table's TOTAL row. [Profit] / TOTAL([Profit]) * 100 is each row's share. Add a header from the list first and Total takes it; else it opens TOTAL([ ]) for you to fill."
           disabled={disabled}
           onClick={() => (pick ? insert(`TOTAL([${pick}])`) : insert('TOTAL([', '])'))}
           className={token}

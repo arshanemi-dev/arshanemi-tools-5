@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, Check, Eye, Globe, History, Loader2, PanelLeft, Store, X } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Globe, History, Loader2, PanelLeft, Store, Table, X } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import {
@@ -20,6 +20,7 @@ import TabSection from './TabSection';
 import OverviewTabSection from './OverviewTabSection';
 import TabsOrganizerSection from './TabsOrganizerSection';
 import MarketPlaceSection from './MarketPlaceSection';
+import MarketplaceFilesSection from './MarketplaceFilesSection';
 import VersionSection from './VersionSection';
 import TemplateLogPanel from './TemplateLogPanel';
 import { GlobalSaveButtons, GlobalVersionBar, useGlobalSave } from './GlobalVersion';
@@ -38,8 +39,9 @@ const LATER = ' — Save New Version to keep it';
 // every marketplace's dashboard renders identically) and Market Place (add /
 // rename / delete every marketplace; the active one only edits its Files —
 // upload slots + column mapping against the global headers). `?t=` carries
-// either 'global' or a marketplace id. There is no separate list / new / [id]
-// route.
+// 'global', 'all' (All Marketplaces — every marketplace, file and sheet
+// header with its Header Id in one table, MarketplaceFilesSection) or a
+// marketplace id. There is no separate list / new / [id] route.
 //
 // Both areas edit ONE thing — the Global Settings draft (useGlobalTemplateDraft):
 // headers with their groups and Show / Hide flags, title cards, graphs, tabs,
@@ -54,8 +56,9 @@ export default function TemplateBuilder() {
 
   const activeId = sp.get('t') || null;
   const isGlobal = activeId === 'global';
-  const marketplaceId = isGlobal ? null : activeId;
-  const activeArea = isGlobal ? 'global' : marketplaceId ? 'marketplace' : null;
+  const isAll = activeId === 'all';
+  const marketplaceId = isGlobal || isAll ? null : activeId;
+  const activeArea = isGlobal ? 'global' : isAll ? 'all' : marketplaceId ? 'marketplace' : null;
 
   const globalDraft = useGlobalTemplateDraft();
   const globalSave = useGlobalSave(globalDraft); // "Save New Version" — every save is a new version, see GlobalVersion.jsx
@@ -80,7 +83,7 @@ export default function TemplateBuilder() {
   // marketplace) — a switch resets it without an effect, the selection just
   // carries the key it belongs to.
   const [selRaw, setSelRaw] = useState({ scope: null, sel: {} });
-  const scopeKey = isGlobal ? 'global' : marketplaceId;
+  const scopeKey = isGlobal ? 'global' : isAll ? 'all' : marketplaceId;
   const selection = selRaw.scope === scopeKey ? selRaw.sel : {};
   const setSelection = useCallback((updater) => {
     setSelRaw((s) => {
@@ -92,6 +95,7 @@ export default function TemplateBuilder() {
   const switchTo = (id) =>
     router.replace(id ? `/profit-loss/template-settings?t=${id}` : '/profit-loss/template-settings');
   const openGlobal = () => switchTo('global');
+  const openAll = () => switchTo('all');
 
   // Add / rename / delete a marketplace — edits of the draft, like the rest.
   const addMarketplace = () => {
@@ -212,6 +216,7 @@ export default function TemplateBuilder() {
       <BuilderSidebar
         activeArea={activeArea}
         onOpenGlobal={openGlobal}
+        onOpenAll={openAll}
         globalDraft={globalDraft}
         draft={draft}
         selection={selection}
@@ -234,7 +239,7 @@ export default function TemplateBuilder() {
           </button>
           <div className="min-w-0">
             <h1 className="truncate text-[15px] font-bold text-foreground">
-              {isGlobal ? 'Global Settings' : marketplaceId ? draft.template?.marketplaceName || 'Marketplace' : 'Template Settings'}
+              {isGlobal ? 'Global Settings' : isAll ? 'All Marketplaces' : marketplaceId ? draft.template?.marketplaceName || 'Marketplace' : 'Template Settings'}
             </h1>
             <p className="truncate text-[11.5px] text-subtle">
               {isGlobal
@@ -259,6 +264,9 @@ export default function TemplateBuilder() {
             <div className="flex gap-2">
               <button type="button" onClick={openGlobal} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-5 py-2 text-sm font-semibold text-foreground hover:bg-card-hover">
                 <Globe size={15} /> Global Settings
+              </button>
+              <button type="button" onClick={openAll} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-5 py-2 text-sm font-semibold text-foreground hover:bg-card-hover">
+                <Table size={15} /> All Marketplaces
               </button>
               <button type="button" onClick={addMarketplace} className="inline-flex items-center gap-1.5 rounded-full bg-action px-5 py-2 text-sm font-semibold text-white hover:bg-action-hover">
                 <Store size={15} /> Add New Market Place
@@ -305,6 +313,13 @@ export default function TemplateBuilder() {
                       )}
                       {openSection === 'version' && <VersionSection draft={globalDraft} />}
                     </>
+                  ) : isAll ? (
+                    <MarketplaceFilesSection
+                      draft={globalDraft}
+                      onRenameMarketplace={renameMarketplace}
+                      onDeleteMarketplace={setDeletingId}
+                      onOpenMarketplace={switchTo}
+                    />
                   ) : (
                     <>
                       <MarketPlaceSection

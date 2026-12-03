@@ -189,7 +189,7 @@ export default function GraphTable({ draft, activeId = null, onActiveId = () => 
   }));
   if (adding) {
     rows.unshift({
-      key: '__new__', num: '+', tone: 'new', pinned: true, values: BLANK, autoEdit: true, autoFocus: 'name',
+      key: '__new__', num: '+', tone: 'new', pinned: true, values: BLANK, autoEdit: true, autoFocus: 'name', editLabel: 'New graph',
       render: render({}), onSave: saveNew, onCancel: () => { setAdding(false); setPicking(false); },
     });
   }

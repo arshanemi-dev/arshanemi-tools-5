@@ -66,7 +66,9 @@ export function ListSearchBox({ value, onChange, onEnter, placeholder = 'Search�
 //    match the search — type, press Enter, done.
 //  - The toggle beside the search orders the list A → Z / Z → A
 //    (`sortable={false}` for a list that is already in a meaningful order).
-// `options` = [{ value, label, count? }]; `initial` = the values ticked to
+// `options` = [{ value, label, count?, badge?, hint? }] — `badge` a short
+// code shown before the label (a Header Id, "ms-12"), `hint` a second line
+// under it (its path); search looks at all three. `initial` = the values ticked to
 // start with. `onSubmit(values, { all })` — `all` = every option is chosen.
 // `okLabel` = text, or (count) => text. `header` = extra rows above the
 // search (a column's Sort A → Z / Z → A), or (submit) => those rows when
@@ -90,7 +92,7 @@ export default function SearchChecklist({ label = 'options', options = [], initi
   const [ticked, setTicked] = useState(() => new Set(initial));
 
   const visible = useMemo(
-    () => sortByLabel(options.filter((o) => matchesSearch(o.label, q)), (o) => o.label, sort),
+    () => sortByLabel(options.filter((o) => matchesSearch(o.badge || o.hint ? [o.badge, o.label, o.hint].filter(Boolean).join(' ') : o.label, q)), (o) => o.label, sort),
     [options, q, sort],
   );
   const searching = q.trim() !== '';
@@ -133,9 +135,19 @@ export default function SearchChecklist({ label = 'options', options = [], initi
               {searching ? '(Select All Search Results)' : '(Select All)'}
             </label>
             {drawn.map((o) => (
-              <label key={o.value} className={row} title={o.label}>
+              <label key={o.value} className={row} title={[o.badge, o.label, o.hint].filter(Boolean).join(' — ')}>
                 <input type="checkbox" checked={ticked.has(o.value)} onChange={() => toggle(o.value)} className={box} />
-                <span className={`min-w-0 flex-1 truncate ${o.muted ? 'text-subtle' : ''}`}>{o.label}</span>
+                {o.badge || o.hint ? (
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {o.badge && <code className="shrink-0 rounded bg-action-soft px-1 font-mono text-[10.5px] font-semibold text-action">{o.badge}</code>}
+                      <span className={`min-w-0 truncate ${o.muted ? 'text-subtle' : ''}`}>{o.label}</span>
+                    </span>
+                    {o.hint && <span className="block truncate text-[11px] text-subtle">{o.hint}</span>}
+                  </span>
+                ) : (
+                  <span className={`min-w-0 flex-1 truncate ${o.muted ? 'text-subtle' : ''}`}>{o.label}</span>
+                )}
                 {o.count != null && <span className="shrink-0 text-[11px] tabular-nums text-subtle">{o.count}</span>}
               </label>
             ))}

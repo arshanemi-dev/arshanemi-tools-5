@@ -11,6 +11,7 @@ import {
 import { withVersionGroups } from '@/lib/profitLoss/headerGroups';
 import { withVersionMarketplaces } from '@/lib/profitLoss/versionMarketplaces';
 import { newlyLinked, withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { withAllHeaderIds } from '@/lib/profitLoss/headerIds';
 
 // Owns the singleton Global Settings draft — and with it EVERYTHING
 // Template Settings edits, all of it versioned together: Headers (each with
@@ -89,9 +90,12 @@ export default function useGlobalTemplateDraft() {
   // Every edit goes through here: after it, each marketplace header
   // ("Meesho_Cancelled") is renamed to match its marketplace and common
   // header, and links that no longer hold are dropped
-  // (lib/profitLoss/marketplaceHeaderLinks.js). A version is opened as saved.
+  // (lib/profitLoss/marketplaceHeaderLinks.js), and every marketplace sheet
+  // header without a Header Id gets the next one ("ms-12" —
+  // lib/profitLoss/headerIds.js; nothing changes when none is missing).
+  // A version is opened as saved.
   const setConfig = useCallback((next) => {
-    setLoadedConfig((c) => withMarketplaceHeaderLinks(typeof next === 'function' ? next(c) : next));
+    setLoadedConfig((c) => withAllHeaderIds(withMarketplaceHeaderLinks(typeof next === 'function' ? next(c) : next)));
   }, []);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(makeEmptyGlobalConfig()));
   const [autoLinked, setAutoLinked] = useState(null); // what opening the version did by itself (newlyLinked)

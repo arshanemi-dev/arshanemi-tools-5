@@ -19,6 +19,7 @@ import InlineTable, { CellArea, CellInput, CellSelect, FormulaNoteCell, FormulaN
 import { FORMULA_NOTE_MAX, joinFormulaText, splitFormulaText } from '@/lib/profitLoss/formulaNote';
 import ReadsFromCell, { ReadsChips } from './ReadsFromCell';
 import { columnIndex, withHeaderColumns } from '@/lib/profitLoss/headerColumns';
+import { formulaPickSections } from '@/lib/profitLoss/formulaPicks';
 
 // Header › New — every Our Header with its marketplace headers, in one
 // table edited in place:
@@ -142,15 +143,24 @@ export default function HeaderMarketplaceTable({
     for (const m of mps) out.set(m.id, ours.filter((h) => !linkOf(h) || linkOf(h).marketplaceId === m.id).map((h) => h.name));
     return out;
   }, [headers, mps]);
+  // Every header's columns, worked out once per change (lib/profitLoss/headerColumns.js).
+  const draftMarketplaces = config.marketplaces;
+  const columnsIdx = useMemo(() => columnIndex({ headers, marketplaces: draftMarketplaces }), [headers, draftMarketplaces]);
   const formulaProps = (own, mpId = null) => ({
     names: [...allNames.filter((n) => n !== own), ...AGGREGATE_BUILTIN_NAMES],
     listNames: [...(listByMp.get(mpId) || ourNames).filter((n) => n !== own), ...AGGREGATE_BUILTIN_NAMES],
     dateNames: dateNames.filter((n) => n !== own),
     ownName: own,
+    // The full-page builder's columns: Our Headers, and for a marketplace's
+    // row that marketplace's own headers and sheet columns — with their ids
+    // (lib/profitLoss/formulaPicks.js).
+    sections: formulaPickSections(config, {
+      marketplaceId: mpId,
+      marketplaceName: mps.find((m) => m.id === mpId)?.marketplaceName || '',
+      ownName: own,
+      choices: mpId ? columnsIdx.choices([mpId]) : [],
+    }),
   });
-  // Every header's columns, worked out once per change (lib/profitLoss/headerColumns.js).
-  const draftMarketplaces = config.marketplaces;
-  const columnsIdx = useMemo(() => columnIndex({ headers, marketplaces: draftMarketplaces }), [headers, draftMarketplaces]);
   const sameList = (a = [], b = []) => a.length === b.length && a.every((x, i) => x === b[i]);
   const bothNote = <span className="text-[10.5px] text-subtle">It has a formula — the formula is what counts; the columns count when it has none.</span>;
 
@@ -504,6 +514,7 @@ export default function HeaderMarketplaceTable({
         values: { ...BLANK, marketplaceIds: mps.map((m) => m.id) }, // every marketplace ticked to start
         autoEdit: true,
         autoFocus: 'final',
+        editLabel: 'New header', // the Save / Close bar above the table
         render: commonRender({ ...BLANK, id: '__new__' }, true),
         onSave: saveNew,
         onCancel: () => setAdding(false),

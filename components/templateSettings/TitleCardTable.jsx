@@ -165,7 +165,7 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
   }));
   if (adding) {
     rows.unshift({
-      key: '__new__', num: '+', tone: 'new', pinned: true, values: BLANK, autoEdit: true, autoFocus: 'name',
+      key: '__new__', num: '+', tone: 'new', pinned: true, values: BLANK, autoEdit: true, autoFocus: 'name', editLabel: 'New title card',
       render: render({ name: '' }), onSave: saveNew, onCancel: () => setAdding(false),
     });
   }

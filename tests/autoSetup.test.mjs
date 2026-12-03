@@ -107,7 +107,7 @@ test('formulas are copied with each marketplace’s own headers and status words
   const plan = planAutoSetup(opened());
   assert.equal(plan.source, 'Meesho');
   assert.equal(formulaOf(plan, 'Flipkart_Cancelled'), 'COUNT([Flipkart_Status], "Cancelled")');
-  assert.equal(formulaOf(plan, 'Myntra_Cancelled'), 'COUNT([Myntra_Status], "C", "Cancelled")'); // Myntra's order status says C
+  assert.equal(formulaOf(plan, 'Myntra_Cancelled'), 'COUNT([Myntra_Status], "F", "Cancelled")'); // Myntra: F = cancelled, C = delivered
   assert.equal(formulaOf(plan, 'Flipkart_Dispatch Order'), '[Flipkart_All Orders]-[Flipkart_Cancelled]');
   assert.equal(formulaOf(plan, 'Flipkart_P&L Before EXP'), '[Flipkart_Order Wise Settlement]-[Product Cost]'); // the leading "=" dropped
   assert.equal(formulaOf(plan, 'Flipkart_P&L Before Tax'), '[Flipkart_P&L Before EXP]-[Office Expense (Per Order)]');
@@ -119,7 +119,7 @@ test('formulas are copied with each marketplace’s own headers and status words
   assert.equal(formulaOf(plan, 'Myntra_P&L Before EXP'), undefined); // a copy reading an empty header would only show a blank
   // the status words shown to check, with what Myntra's file holds
   const my = plan.status.find((s) => s.marketplace === 'Myntra');
-  assert.deepEqual(my.words.cancelled, ['C', 'Cancelled']);
+  assert.deepEqual(my.words.cancelled, ['F', 'Cancelled']);
   assert.deepEqual(my.samples, ['RTO', 'C']);
   // words typed in the plan's table win
   const typed = planAutoSetup(opened(), { statusWords: { mp_fl: { cancelled: ['CANCELLED', 'CANCELLATION_REQUESTED'] } } });

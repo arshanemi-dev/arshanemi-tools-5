@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, Maximize2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import Modal from '@/components/admin/Modal';
 import { useToast } from '@/components/admin/Toast';
@@ -26,7 +27,9 @@ import FormulaEditor from './FormulaEditor';
 //             Header, one row per marketplace beside it)
 //   row     = { key, num, values, render(colKey, ctx), onSave(values) →
 //             '' | why not, onDelete?, onCancel?, autoEdit?, autoFocus?,
-//             tone?, editTitle?, deleteTitle?, actions? }
+//             tone?, editTitle?, deleteTitle?, actions?, editLabel? }
+// `editLabel` = what the Save / Close bar above the table calls the row while
+// it is edited ("New header") — else its typed name, its shown name, its number.
 // `render` gets ctx = { editing, values, set(patch), focus } and returns the
 // cell — view or input boxes. A row without `onSave` can't be edited.
 // `autoEdit` opens a row (a new one being added) in edit mode straight away.
@@ -92,6 +95,15 @@ export default function InlineTable({ columns, groups, lead = null, idLabel = 'I
   const active = started || (auto ? { key: auto.key, values: { ...auto.values }, focus: auto.autoFocus || null } : null);
   const activeRow = active ? rows.find((r) => r.key === active.key) : null;
 
+  // The common Save / Close bar (above the table, always in view) names the
+  // row being edited — its own Save ✓ / × sit at the far end of a wide row.
+  const tableRef = useRef(null);
+  const typedName = String(active?.values?.name ?? '').trim();
+  const editLabel = !activeRow ? ''
+    : activeRow.editLabel ? `${activeRow.editLabel}${typedName ? ` “${typedName}”` : ''}`
+      : typedName || activeRow.texts?.final || activeRow.texts?.name || `row ${activeRow.num}`;
+  const goToRow = () => tableRef.current?.querySelector('tr[data-row-editing]')?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+
   const save = () => {
     if (!activeRow) return true;
     const problem = activeRow.onSave(active.values);
@@ -138,7 +150,34 @@ export default function InlineTable({ columns, groups, lead = null, idLabel = 'I
         <button type="button" onClick={() => setFilters({})} className="font-semibold text-link hover:underline">Clear all filters</button>
       </div>
     )}
-    <div data-table-scroll className={`overflow-auto overscroll-contain rounded-lg border border-divider [scrollbar-gutter:stable] ${full ? 'min-h-0 flex-1' : `max-h-[72vh] ${menuOpen ? 'min-h-[32rem]' : ''}`}`}>
+    {/* While a row is being edited (a new one being added too): Save / Close
+        for it here, always in view — the same as its own buttons at the far
+        end of the row, so there is no scrolling across to reach them. */}
+    {activeRow && (
+      <div
+        role="toolbar"
+        aria-label="Row being edited"
+        className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-action/40 bg-background/95 px-3 py-1.5 shadow-sm backdrop-blur"
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] text-foreground">
+          <Pencil size={12} className="shrink-0 text-action" />
+          <span className="min-w-0 truncate">Editing <span className="font-semibold">{editLabel}</span></span>
+          <span className="hidden shrink-0 text-[11px] text-subtle sm:inline">· Enter saves · Esc closes</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <button type="button" onClick={goToRow} title="Scroll to the row being edited" className="rounded-full px-2.5 py-1 text-[12px] font-medium text-link hover:underline">
+            Go to row
+          </button>
+          <button type="button" onClick={cancel} title="Close without saving (Esc)" className="inline-flex items-center gap-1 rounded-full border border-divider px-3 py-1 text-[12px] font-medium text-muted hover:bg-card-hover hover:text-foreground">
+            <X size={12} /> Close
+          </button>
+          <button type="button" onClick={save} title="Save this row (Enter)" className="inline-flex items-center gap-1 rounded-full bg-action px-3 py-1 text-[12px] font-semibold text-white hover:bg-action-hover">
+            <Check size={12} /> Save
+          </button>
+        </span>
+      </div>
+    )}
+    <div ref={tableRef} data-table-scroll className={`overflow-auto overscroll-contain rounded-lg border border-divider [scrollbar-gutter:stable] ${full ? 'min-h-0 flex-1' : `max-h-[72vh] ${menuOpen ? 'min-h-[32rem]' : ''}`}`}>
       <table className="table-fixed border-collapse text-left text-[12.5px]" style={{ width, minWidth: '100%' }}>
         <colgroup>
           {lead && <col style={{ width: `${parseFloat(lead.width || 12)}rem` }} />}
@@ -356,7 +395,7 @@ export function FormulaNoteText({ note = '', formula = '', fallback = null, name
 // Editing it: one box — line 1 the // note, then the formula — with ⤢ for
 // the formula builder. `noteOnly` = a header that has no formula (a Number
 // reading its columns): just the note.
-export function FormulaNoteCell({ value, onChange, autoFocus = false, names = [], listNames = names, dateNames = [], ownName = '', title = 'Formula', noteOnly = false, prefix = '' }) {
+export function FormulaNoteCell({ value, onChange, autoFocus = false, names = [], listNames = names, dateNames = [], sections = null, ownName = '', title = 'Formula', noteOnly = false, prefix = '' }) {
   const [open, setOpen] = useState(false);
   const { note, formula } = splitFormulaText(value);
   return (
@@ -390,6 +429,7 @@ export function FormulaNoteCell({ value, onChange, autoFocus = false, names = []
           names={names}
           listNames={listNames}
           dateNames={dateNames}
+          sections={sections}
           onClose={() => setOpen(false)}
           onDone={(text) => { onChange(joinFormulaText(note, text)); setOpen(false); }}
         />
@@ -412,7 +452,7 @@ export function FormulaText({ formula, names = [], ownName = '' }) {
 // — the header list, operators, SUM / COUNT…) in a popup. `names` = every
 // name a [bracket] may use (all headers but its own), `listNames` = the
 // builder's Header List (Our Headers), `dateNames` = the Date headers.
-export function FormulaCell({ value, onChange, autoFocus = false, names = [], listNames = names, dateNames = [], ownName = '', title = 'Formula', placeholder = 'e.g. COUNT([Status], "Cancelled")' }) {
+export function FormulaCell({ value, onChange, autoFocus = false, names = [], listNames = names, dateNames = [], sections = null, ownName = '', title = 'Formula', placeholder = 'e.g. COUNT([Status], "Cancelled")' }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col">
@@ -436,6 +476,7 @@ export function FormulaCell({ value, onChange, autoFocus = false, names = [], li
           names={names}
           listNames={listNames}
           dateNames={dateNames}
+          sections={sections}
           onClose={() => setOpen(false)}
           onDone={(text) => { onChange(text); setOpen(false); }}
         />
@@ -456,24 +497,45 @@ export function RowPopup({ title, onClose, footer, maxWidth = 'max-w-3xl', child
   );
 }
 
-function FormulaPopup({ title, value, names, listNames, dateNames, onClose, onDone }) {
+// The formula builder as a full page — over the page, the sidebar and a Full
+// Page section alike (put on <body>): every header it can name in columns
+// with their ids (`sections` — lib/profitLoss/formulaPicks.js), then the
+// operators and the formula. Its keys never reach the row being edited
+// (Enter there would save it); Esc closes it. The page behind doesn't scroll.
+function FormulaPopup({ title, value, names, listNames, dateNames, sections = null, onClose, onDone }) {
   const [text, setText] = useState(value);
   const previewScope = Object.fromEntries(names.map((n) => [n, 100]));
-  return (
-    <RowPopup
-      title={title}
-      onClose={onClose}
-      footer={(
-        <div className="flex w-full justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-full border border-divider px-4 py-1.5 text-[13px] font-medium text-muted hover:bg-card-hover">Cancel</button>
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose(); }}
+      className="fixed inset-0 z-[80] flex flex-col bg-background"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider px-4 py-2.5 sm:px-6">
+        <h2 className="min-w-0 truncate text-[15px] font-bold text-foreground">{title}</h2>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={onClose} title="Close without using it (Esc)" className="inline-flex items-center gap-1 rounded-full border border-divider px-4 py-1.5 text-[13px] font-medium text-muted hover:bg-card-hover">
+            <X size={14} /> Cancel
+          </button>
           <button type="button" onClick={() => onDone(text)} className="inline-flex items-center gap-1.5 rounded-full bg-action px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-action-hover">
             <Check size={14} /> Use this formula
           </button>
         </div>
-      )}
-    >
-      <FormulaEditor value={text} onChange={setText} refNames={names} listNames={listNames} previewScope={previewScope} dateNames={dateNames} />
-      <p className="text-[11.5px] text-subtle">The row is saved with its own Save ✓ — this only fills in the formula.</p>
-    </RowPopup>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+        <div className="space-y-3">
+          <FormulaEditor value={text} onChange={setText} refNames={names} listNames={listNames} sections={sections} tall previewScope={previewScope} dateNames={dateNames} />
+          <p className="text-[11.5px] text-subtle">The row is saved with its own Save ✓ (or the Save bar above the table) — this only fills in the formula.</p>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

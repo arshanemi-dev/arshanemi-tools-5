@@ -1,0 +1,174 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { makeEmptyGlobalConfig, makeHeader, validateGlobalConfig } from '../data/templateSchema.js';
+import { evaluateFormulaTyped } from '../lib/profitLoss/formula.js';
+import { resolveTemplate } from '../lib/profitLoss/resolveTemplate.js';
+import { effectiveConfig } from '../lib/profitLoss/effectiveConfig.js';
+import { linkedHeadersOf, withMarketplaceHeaderLinks, withOurHeaderAdded } from '../lib/profitLoss/marketplaceHeaderLinks.js';
+import { withPaymentTemplates } from '../lib/profitLoss/paymentTemplates.js';
+import { marketplaceConfigOf, withMarketplaceConfig } from '../lib/profitLoss/versionMarketplaces.js';
+import { marketplaceColumns, withAddedMappings } from '../lib/profitLoss/marketplaceHeaders.js';
+import { planPnlReview, withNeeds, withPnlChanges, withPnlCleanup, withoutDeadLinks } from '../lib/profitLoss/pnlReview.js';
+
+// Template Settings › Header › P&L Check (lib/profitLoss/pnlReview.js).
+
+const seed = JSON.parse(readFileSync(new URL('../data/paymentTemplates.json', import.meta.url), 'utf8'));
+
+// A Global Settings config like the admins' own: the three marketplaces with
+// their files (from the payment templates), Our Headers with a sub header per
+// marketplace, and the old formulas on Meesho's.
+const NUMBER_BASES = [
+  'All Orders', 'Cancelled', 'Dispatch Order', 'RTO', 'Delivered', 'Customer Return', 'Exchange', 'Lost', 'Net Order',
+  'Dispatch Amount', 'Return Amount', 'Net Sales', 'Order Wise Settlement', 'Shipping Cost', 'Forward Shipping Cost', 'Return Shipping Cost',
+  'MP Fees Order Wise', 'Total MP Fees', 'TCS In', 'TDS In', 'Claim Amount', 'Compensation', 'Marketplace GST In', 'Selling GST Out', 'Tax Ledger',
+  'P&L Before EXP', 'P&L Before Tax', 'P&L', 'Final P&L', 'Qty', 'Commission Fees', 'Waivers',
+  'Dispatch to Cust Return %', 'Delivered Cust Return %', 'Dispatch Contribution %', 'FP&L Per Order (Dispatched)', 'Profit Contribution %', 'Claim P&L',
+];
+function fixture() {
+  let config = { ...makeEmptyGlobalConfig(), marketplaces: withPaymentTemplates({ marketplaces: [] }, seed).config.marketplaces.filter((m) => m.name !== 'Amazon') };
+  const ids = config.marketplaces.map((m) => m.id);
+  const add = (name, type = 'number', extra = {}) => {
+    config = withOurHeaderAdded(config, { ...makeHeader({ name, type, source: 'manual' }), ...extra }, type === 'formula' ? [] : ids).config;
+  };
+  add('Status', 'text', { format: 'text' });
+  add('SKU ID', 'alphanumeric', { format: 'text' });
+  add('Order Date', 'date', { format: 'text' });
+  add('Settlement Date', 'date', { format: 'text' });
+  add('Claims Reason', 'text', { format: 'text' });
+  for (const n of NUMBER_BASES) add(n);
+  config = withOurHeaderAdded(config, { ...makeHeader({ name: 'Product GST %', type: 'number', source: 'manual' }), format: 'pct' }, []).config;
+  config = withOurHeaderAdded(config, { ...makeHeader({ name: 'Dispatch To RTO %', type: 'formula', source: 'manual' }), formula: '=[Meesho_RTO]*100/[Meesho_Dispatch Order]' }, []).config;
+  // Meesho's formulas as the admins wrote them
+  const meesho = config.marketplaces.find((m) => m.name === 'Meesho');
+  const sub = (base) => config.headers.find((h) => h.name === `Meesho_${base}`);
+  const formula = { Cancelled: 'COUNT([Meesho_Status], "Cancelled")', RTO: 'COUNT([Meesho_Status], "RTO")', 'Net Sales': '[Meesho_Dispatch Amount]-[Meesho_Return Amount]' };
+  config = { ...config, headers: config.headers.map((h) => (Object.entries(formula).some(([b]) => sub(b)?.id === h.id) ? { ...h, type: 'formula', formula: formula[h.name.replace('Meesho_', '')] } : h)) };
+  // Meesho's columns mapped as in the admins' live setup
+  const live = [
+    ['Sub Order No', 'Order-Id'], ['Live Order Status', 'Meesho_Status'], ['Product GST %', 'Product GST %'],
+    ['Total Sale Amount (Incl. Shipping & GST)', 'Meesho_Dispatch Amount'], ['Total Sale Return Amount (Incl. Shipping & GST)', 'Meesho_Return Amount'],
+  ];
+  for (const [column, header] of live) {
+    const id = config.headers.find((h) => h.name === header).id;
+    const cols = marketplaceColumns(marketplaceConfigOf(meesho)).filter((c) => c.name === column);
+    config = withMarketplaceConfig(config, meesho.id, (mc) => withAddedMappings(mc, id, cols));
+  }
+  // a test header named "1", an empty one, one with dead links
+  config = withOurHeaderAdded(config, makeHeader({ name: '1', type: 'number', source: 'manual' }), [meesho.id]).config;
+  config = withOurHeaderAdded(config, makeHeader({ name: 'Satyam', type: 'number', source: 'manual' }), ids).config;
+  config = { ...config, headers: config.headers.map((h) => (h.name === 'Shipping Cost' ? { ...h, fromHeaders: [...(h.fromHeaders || []), 'hdr_gone'] } : h)) };
+  return withMarketplaceHeaderLinks(config);
+}
+
+const items = (plan) => [...plan.items.values()];
+
+test('a header named "1" no longer turns every 1 in a formula into a blank', () => {
+  const rows = (name) => ({ Status: ['Cancelled', 'Delivered'] }[name] ?? null);
+  const run = (f, names) => evaluateFormulaTyped(f, { 1: 7 }, names, rows).value;
+  assert.equal(run('5 - 1', ['Status', '1']), 4);
+  assert.equal(run('COUNT([Status], "Cancelled") * 10', ['Status', '1']), 10); // the COUNT came to 1
+  assert.equal(run('IF(COUNT([Status], "Cancelled") > 0, 3, 1/0)', ['Status', '1']), 3);
+  assert.equal(run('[1] + 2', ['Status', '1']), 9); // in brackets it is still the header
+});
+
+test('P&L Check lists what is different, applies nothing unless ticked, and leaves nothing behind', () => {
+  const config = fixture();
+  const plan = planPnlReview(config);
+  const keys = plan.batches.map((b) => b.key);
+  for (const k of ['new', 'meesho-columns', 'meesho-counts', 'meesho-money', 'flipkart-columns', 'flipkart-counts', 'flipkart-money', 'myntra-columns', 'myntra-counts', 'myntra-money', 'shared']) {
+    assert.ok(keys.includes(k), `batch ${k}`);
+  }
+  assert.ok(!JSON.stringify(plan.batches).includes('Amazon'), 'Amazon is left out');
+  assert.equal(withPnlChanges(config, []), config); // nothing ticked → nothing changes
+
+  const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(plan).map((i) => i.id)));
+  assert.deepEqual(validateGlobalConfig(all).errors, []);
+  const again = planPnlReview(all);
+  assert.deepEqual(items(again).filter((i) => ['new', 'mapping', 'formula', 'shared'].includes(i.kind)).map((i) => i.id), []);
+});
+
+test('ticking a step ticks what it needs: its new header and the columns it reads', () => {
+  const plan = planPnlReview(fixture());
+  const picked = withNeeds(plan, ['f:meesho:P&L Before EXP']);
+  assert.ok(picked.has('new:Sold Product Cost'));
+  assert.ok(picked.has('map:meesho:@Order Wise Settlement'));
+  const rto = withNeeds(plan, ['f:flipkart:RTO']);
+  assert.ok(rto.has('new:Return Type') && rto.has('map:flipkart:@Return Type'));
+  // and applying just that one is a valid config
+  const one = withMarketplaceHeaderLinks(withPnlChanges(fixture(), ['f:meesho:P&L Before EXP']));
+  assert.deepEqual(validateGlobalConfig(one).errors, []);
+  assert.equal(one.headers.find((h) => h.name === 'Meesho_P&L Before EXP').formula, 'SUM([Meesho_Order Wise Settlement])-[Meesho_Sold Product Cost]');
+});
+
+test('the suggestions say what each marketplace’s files say', () => {
+  const plan = planPnlReview(fixture());
+  const next = (id) => plan.items.get(id)?.next;
+  assert.match(next('f:meesho:RTO'), /"rto\*"/); // RTO and RTO_COMPLETE
+  assert.match(next('f:meesho:Exchange'), /"\*exchange\*"/); // DOOR_STEP_EXCHANGED
+  assert.match(next('f:meesho:Net Sales'), /SUM\(\[Meesho_Dispatch Amount\]\)\+SUM\(\[Meesho_Return Amount\]\)/);
+  assert.match(next('f:myntra:Cancelled'), /COUNT\(\[Myntra_Status\], "F"\)/); // F = cancelled, C = delivered
+  assert.match(next('f:flipkart:RTO'), /"Logistics Return"/);
+  assert.match(next('map:meesho:@Status'), /Order File › Sheet1 › Reason for Credit Entry/);
+  assert.match(next('map:flipkart:Order-Id'), /order_item_id/);
+  assert.equal(next('shared:Dispatch To RTO %'), '([RTO]*100)/[Dispatch Order]');
+});
+
+test('worked out on Meesho rows: returns come off the sales, stock that came back costs nothing', () => {
+  const config = fixture();
+  const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(planPnlReview(config)).map((i) => i.id)));
+  const mp = all.marketplaces.find((m) => m.name === 'Meesho');
+  const eff = effectiveConfig(all, marketplaceConfigOf(mp), null, mp.id);
+  const row = (id, status, sale, ret, settle, cost) => ({
+    orderId: id, sku: 'S1', company: 'Meesho_Test', skuCost: { cogs: cost, otherExpense: 10, costGst: 5 },
+    meta: { 'Sub Order No': id, 'Supplier SKU': 'S1', 'Live Order Status': status, 'Total Sale Amount (Incl. Shipping & GST)': sale, 'Total Sale Return Amount (Incl. Shipping & GST)': ret, 'Final Settlement Amount': settle, 'Product GST %': 5 },
+  });
+  const rows = [
+    row('a1', 'Delivered', 400, 0, 300, 100),
+    row('a2', 'Return', 400, -400, -50, 100),
+    row('a3', 'RTO', 400, -400, -60, 100),
+    { orderId: 'a4', sku: 'S1', company: 'Meesho_Test', skuCost: { cogs: 100, otherExpense: 10, costGst: 5 }, meta: { 'Sub Order No': 'a4', SKU: 'S1', 'Reason for Credit Entry': 'CANCELLED' } },
+  ];
+  const a = resolveTemplate(eff, { canonicalRows: rows }).aggregate;
+  assert.equal(a['All Orders'], 4);
+  assert.equal(a.Cancelled, 1); // only in the Order File
+  assert.equal(a.RTO, 1);
+  assert.equal(a['Customer Return'], 1);
+  assert.equal(a['Net Sales'], 400); // 1200 sold − 800 returned
+  assert.equal(a['Order Wise Settlement'], 190);
+  assert.equal(a['Sold Product Cost'], 100); // only the delivered one
+  assert.equal(a['Dispatched Office Expense'], 30); // the cancelled order was never packed
+  assert.equal(a['P&L Before EXP'], 90); // 190 − 100
+  assert.equal(a['P&L Before Tax'], 60); // − 30
+});
+
+test('Clean Up lists what does nothing — never what a suggestion fills — and deletes only when pressed', () => {
+  const config = fixture();
+  const plan = planPnlReview(config);
+  const names = plan.cleanup.remove.map((x) => x.name);
+  assert.ok(names.includes('Satyam'));
+  assert.ok(names.includes('1'));
+  for (const filled of ['Commission Fees', 'Waivers', 'Total MP Fees', 'Exchange']) assert.ok(!names.includes(filled), filled);
+  const satyam = plan.cleanup.remove.find((x) => x.name === 'Satyam');
+  const after = withPnlCleanup(config, satyam.id);
+  assert.ok(!after.headers.some((h) => /Satyam/.test(h.name)));
+  assert.equal(after.headers.length, config.headers.length - 1 - satyam.subs.length);
+  // a dead link is dropped on its own button too
+  const dead = plan.cleanup.deadLinks.find((d) => d.name === 'Shipping Cost');
+  assert.equal(dead.count, 1);
+  const fixed = withoutDeadLinks(config, dead.id);
+  const ship = fixed.headers.find((h) => h.id === dead.id);
+  assert.ok(!ship.fromHeaders.includes('hdr_gone'));
+  assert.equal(ship.fromHeaders.length, linkedHeadersOf(fixed.headers, dead.id).size);
+});
+
+test('Amazon is never touched — not even an empty AMA_ header on the Clean Up list', () => {
+  let config = fixture();
+  for (const name of ['AMA_Pending Duration', '&AMA Dispatch To RTO %', 'Amazon Thing']) {
+    config = withOurHeaderAdded(config, makeHeader({ name, type: 'number', source: 'manual' }), []).config;
+  }
+  const plan = planPnlReview(config);
+  const listed = plan.cleanup.remove.map((x) => x.name);
+  for (const n of ['AMA_Pending Duration', '&AMA Dispatch To RTO %', 'Amazon Thing']) assert.ok(!listed.includes(n), n);
+  assert.ok(![...plan.items.values()].some((i) => /amazon|^ama/i.test(i.title)), 'no suggestion for Amazon');
+});

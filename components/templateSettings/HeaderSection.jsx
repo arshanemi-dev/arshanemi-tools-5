@@ -20,6 +20,7 @@ import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, with
 import HeaderImportModal from './HeaderImportModal';
 import HeaderMarketplaceTable from './HeaderMarketplaceTable';
 import AutoSetupModal from './AutoSetupModal';
+import PnlReviewModal from './PnlReviewModal';
 import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
 import { linkOf, linkedHeadersOf, withOurHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
@@ -160,6 +161,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   const showAuto = !!draft.autoLinked && autoSeen !== draft.autoLinked;
   const [importDiff, setImportDiff] = useState(null); // the uploaded Our Headers Sheet's changes, under review
   const [autoOpen, setAutoOpen] = useState(false); // Auto Setup (AutoSetupModal — lib/profitLoss/autoSetup.js)
+  const [pnlOpen, setPnlOpen] = useState(false); // P&L Check (PnlReviewModal — lib/profitLoss/pnlReview.js)
   const popupOpen = !!modal || !!deleteId || !!importDiff || autoOpen;
   const [full, setFull] = useFullPage('section-header', popupOpen); // Full Page — SectionViewControls.jsx
 
@@ -406,6 +408,15 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
             >
               <Wand2 size={14} /> Auto Setup
             </button>
+            <button
+              type="button"
+              onClick={() => setPnlOpen(true)}
+              disabled={marketplaces === null || !mpCount}
+              title="Check your headers for the profit & loss on Meesho, Flipkart and Myntra: suggested formulas, columns, new headers, formats and descriptions to tick, plus headers to clean up — nothing changes until you tick and Apply"
+              className="inline-flex items-center gap-1.5 rounded-full border border-accent/50 px-3 py-1.5 text-[13px] font-semibold text-foreground hover:bg-accent/10 disabled:opacity-40"
+            >
+              <Sparkles size={14} /> P&amp;L Check
+            </button>
             <SectionViewTabs value={pane} onChange={setPane} />
             <FullPageButton full={full} onToggle={() => setFull((v) => !v)} />
           </div>
@@ -646,6 +657,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
       )}
 
       {autoOpen && <AutoSetupModal draft={draft} onClose={() => setAutoOpen(false)} />}
+      {pnlOpen && <PnlReviewModal draft={draft} onClose={() => setPnlOpen(false)} />}
 
       {importDiff && (
         <HeaderImportModal
