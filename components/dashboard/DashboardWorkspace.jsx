@@ -205,7 +205,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // switch as `isHidden`: a hidden one is worked out, never a column
   // (headerGroups.js).
   const config = useMemo(
-    () => effectiveConfig(globalConfig, activeMarketplace?.config || (activeMarketplace ? {} : null), headerGroups),
+    () => effectiveConfig(globalConfig, activeMarketplace?.config || (activeMarketplace ? {} : null), headerGroups, activeMarketplace?.id ?? null),
     [globalConfig, activeMarketplace, headerGroups],
   );
 

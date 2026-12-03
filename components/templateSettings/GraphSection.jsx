@@ -8,6 +8,8 @@ import HeaderPickerStrip from './HeaderPickerStrip';
 import GraphPreviewChart from './GraphPreviewChart';
 import SectionHead from './SectionHead';
 import NameField from './NameField';
+import GraphTable from './GraphTable';
+import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
 
 // image 2 · Graph — Graph Design (the chart type) and Graph Data (what it
 // plots) are one entity: name it, pick a chart type, then pick the "Graph
@@ -15,7 +17,8 @@ import NameField from './NameField';
 // line/bar/area auto-split into one series per header over a shared time
 // bucket — no manual per-slice formula, the chart IS the picked headers.
 // Rename / delete an item from the sidebar list; this panel edits whichever
-// one is active.
+// one is active. The Current | New tabs before Full Page: New is GraphTable
+// — every graph in one table, edited in place.
 export default function GraphSection({ draft, activeId: activeIdProp, onActiveId }) {
   const { config, addItem, patchItem } = draft;
   const graphs = config.graphs || [];
@@ -24,6 +27,8 @@ export default function GraphSection({ draft, activeId: activeIdProp, onActiveId
   const activeId = activeIdProp !== undefined ? activeIdProp : localId;
   const setActiveId = onActiveId || setLocalId;
   const active = graphs.find((g) => g.id === activeId) || null;
+  const [pane, setPane] = useSectionView('graph'); // Current | New
+  const [full, setFull] = useFullPage('section-graph');
 
   const headerOpts = headerPickerOptions(headers); // every header, sheet columns flagged
   const isPie = active?.chartType === 'pie';
@@ -37,17 +42,28 @@ export default function GraphSection({ draft, activeId: activeIdProp, onActiveId
   };
 
   return (
-    <div id="section-graph" className="scroll-mt-24">
+    <div id="section-graph" className={sectionBoxClass(full)}>
       <SectionHead
         title="Graph"
         desc="Name a chart, pick its type, then pick the headers it plots — Graph Design and Graph Data in one place."
         right={(
-          <button type="button" onClick={addGraph} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
-            <Plus size={12} /> Add Graph
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {pane === 'current' && (
+              <button type="button" onClick={addGraph} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
+                <Plus size={12} /> Add Graph
+              </button>
+            )}
+            <SectionViewTabs value={pane} onChange={setPane} />
+            <FullPageButton full={full} onToggle={() => setFull((v) => !v)} />
+          </div>
         )}
       />
-      <div className="space-y-4 rounded-xl border border-divider bg-background p-4">
+      {pane === 'new' ? (
+        <div className={`rounded-xl border border-divider bg-background p-4 ${full ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
+          <GraphTable draft={draft} activeId={activeId} onActiveId={setActiveId} full={full} />
+        </div>
+      ) : (
+      <div className={`space-y-4 rounded-xl border border-divider bg-background p-4 ${full ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
         {!active ? (
           <p className="py-10 text-center text-sm text-subtle">Pick a graph from the list on the left, or add one.</p>
         ) : (
@@ -119,6 +135,7 @@ export default function GraphSection({ draft, activeId: activeIdProp, onActiveId
             </div>
           )}
       </div>
+      )}
     </div>
   );
 }

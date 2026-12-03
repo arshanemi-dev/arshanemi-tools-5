@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check as CheckIcon, Lock, Pencil, Trash2, X } from 'lucide-react';
+import { Check as CheckIcon, Link2, Lock, Pencil, Trash2, X } from 'lucide-react';
 import ColumnFilterButton from '@/components/dashboard/ColumnFilterButton';
 import { isColumnMapped, mappedColumnsByHeader, marketplaceColumns } from '@/lib/profitLoss/marketplaceHeaders';
 import { DEFAULT_LIST_SORT, sortItems } from '@/lib/profitLoss/listSort';
 import { isFixedHeader } from '@/data/fixedHeaders';
+import { linkOf } from '@/lib/profitLoss/marketplaceHeaderLinks';
 // The "Our Headers" column: Our Headers mapped into another Our Header
 // (header.fromHeaders — its value is the first of them with one; see
 // resolveTemplate rowValueReader). Its ticks share `checked` with the
@@ -130,7 +131,23 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
   const setFilter = (col) => (f) => setFilters((prev) => ({ ...prev, [col]: f }));
   const allowed = (col) => (filters[col]?.values ? new Set(filters[col].values) : null);
   const filterCount = Object.values(filters).filter((f) => f?.values).length;
-  const ordered = useMemo(() => sortItems(headers, ourSort), [headers, ourSort]);
+  // Two levels: each Our Header, then its sub headers right under it
+  // ("Cancelled", ↳ Meesho_Cancelled, ↳ Flipkart_Cancelled) — each level in
+  // the section's sort order (marketplaceHeaderLinks.js).
+  const ordered = useMemo(() => {
+    const sorted = sortItems(headers, ourSort);
+    const ids = new Set(headers.map((h) => h.id));
+    const subsOf = new Map();
+    for (const h of sorted) {
+      const l = linkOf(h);
+      if (l && ids.has(l.headerId)) subsOf.set(l.headerId, [...(subsOf.get(l.headerId) || []), h]);
+    }
+    return sorted.flatMap((h) => (linkOf(h) && ids.has(linkOf(h).headerId) ? [] : [h, ...(subsOf.get(h.id) || [])]));
+  }, [headers, ourSort]);
+  const parentName = (h) => {
+    const l = linkOf(h);
+    return l ? headers.find((x) => x.id === l.headerId)?.name || '' : '';
+  };
 
   const knownIds = useMemo(() => new Set(headers.map((h) => h.id)), [headers]);
 
@@ -277,7 +294,8 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
           <div className="flex items-center gap-1">
             <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
               <Check checked={selected} onChange={() => onSelect(selected ? null : h.id)} label={`Select ${h.name}`} />
-              <span className={`min-w-0 truncate ${selected ? 'font-semibold text-foreground' : 'text-muted'} ${isHiddenOf?.(h.id) ? 'opacity-60' : ''}`} title={h.name}>
+              <span className={`min-w-0 truncate ${selected ? 'font-semibold text-foreground' : 'text-muted'} ${isHiddenOf?.(h.id) ? 'opacity-60' : ''}`} title={parentName(h) ? `${h.name} — a sub header of “${parentName(h)}”` : h.name}>
+                {parentName(h) && <span className="mr-1 text-subtle">↳</span>}
                 {h.name || 'Untitled'}
                 {badge(h) && <span className="ml-1.5 text-[9.5px] font-medium uppercase tracking-wide text-subtle">{badge(h)}</span>}
                 {groupTag(h.id) && (
@@ -298,7 +316,12 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
               <span title={`${isFixedHeader(h) ? 'Built-in' : 'Required'} header — can’t be renamed or deleted`} className="shrink-0 p-1 text-subtle"><Lock size={12} /></span>
             ) : (
               <>
-                <RowBtn title="Edit" onClick={() => setEditing({ id: h.id, text: h.name })} tone="text-subtle hover:bg-card-hover hover:text-foreground"><Pencil size={12} /></RowBtn>
+                {linkOf(h) ? (
+                  // A marketplace header ("Meesho_Cancelled") is named automatically — marketplaceHeaderLinks.js
+                  <span title="Named automatically — <Marketplace>_<Our Header>. Rename the marketplace or the Our Header and it follows." className="shrink-0 p-1 text-link"><Link2 size={12} /></span>
+                ) : (
+                  <RowBtn title="Edit" onClick={() => setEditing({ id: h.id, text: h.name })} tone="text-subtle hover:bg-card-hover hover:text-foreground"><Pencil size={12} /></RowBtn>
+                )}
                 <RowBtn title="Delete" onClick={() => onDelete(h.id)} tone="text-subtle hover:bg-neg/10 hover:text-neg"><Trash2 size={12} /></RowBtn>
               </>
             )}

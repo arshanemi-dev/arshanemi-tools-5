@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Check, Eye, Globe, History, Loader2, PanelLeft, Store, X } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
@@ -25,6 +25,7 @@ import TemplateLogPanel from './TemplateLogPanel';
 import { GlobalSaveButtons, GlobalVersionBar, useGlobalSave } from './GlobalVersion';
 import useHeaderGroups from './useHeaderGroups';
 import { headerGroupsOf, withHeaderGroups } from '@/lib/profitLoss/headerGroups';
+import { linkOf, nameMatches } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
 function scrollToAnchor(anchor) {
   if (anchor) requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -104,11 +105,27 @@ export default function TemplateBuilder() {
     addToast(`“${entry.name}” added${LATER}`);
   };
 
+  // Its marketplace headers ("Meesho_Cancelled" → "Shop_Cancelled") follow
+  // on their own — the draft renames them after every edit
+  // (lib/profitLoss/marketplaceHeaderLinks.js).
+  // A name that now fits headers like "&AMA Cancelled" links those too.
   const renameMarketplace = (id, name) => {
     if ((templates || []).find((t) => t.id === id)?.marketplaceName === name) return;
+    const linked = (globalDraft.config.headers || []).filter((h) => linkOf(h)?.marketplaceId === id).length;
+    const matched = nameMatches(withMarketplaceRenamed(globalDraft.config, id, name)).filter((m) => m.marketplaceId === id).length;
     setGlobalConfig((c) => withMarketplaceRenamed(c, id, name));
-    addToast(`Marketplace renamed to “${name}”${LATER}`);
+    addToast(`Marketplace renamed to “${name}”${linked ? ` · its ${linked} header${linked === 1 ? '' : 's'} renamed to match` : ''}${matched ? ` · ${matched} header${matched === 1 ? '' : 's'} matched to it by name, mapped and renamed` : ''}${LATER}`);
   };
+
+  // Opening a version makes every header named after a marketplace a sub
+  // header ("&MS Cancelled" → "Meesho_Cancelled" under "Cancelled") — say so once.
+  const { autoLinked } = globalDraft;
+  useEffect(() => {
+    if (!autoLinked) return;
+    const { items, made } = autoLinked;
+    const eg = items.slice(0, 2).map((x) => `“${x.from}” → “${x.to}”`).join(', ');
+    addToast(`${items.length} header${items.length === 1 ? '' : 's'} named after a marketplace became sub headers${made ? `, under ${made} new Our Header${made === 1 ? '' : 's'}` : ''}${eg ? ` (${eg}${items.length > 2 ? '…' : ''})` : ''} — Save New Version to keep it`);
+  }, [autoLinked, addToast]);
 
   const deleting = (templates || []).find((t) => t.id === deletingId) || null;
   const confirmDeleteMarketplace = () => {

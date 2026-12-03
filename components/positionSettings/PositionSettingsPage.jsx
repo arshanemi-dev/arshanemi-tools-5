@@ -100,7 +100,7 @@ export default function PositionSettingsPage() {
   const marketplaceId = params.get('m');
   const marketplace = templates.find((t) => t.id === marketplaceId) || templates[0] || null;
   const config = useMemo(
-    () => effectiveConfig(globalConfig, marketplace?.config || (marketplace ? {} : null), headerGroups),
+    () => effectiveConfig(globalConfig, marketplace?.config || (marketplace ? {} : null), headerGroups, marketplace?.id ?? null),
     [globalConfig, marketplace, headerGroups],
   );
 

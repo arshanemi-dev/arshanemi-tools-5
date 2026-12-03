@@ -1,0 +1,210 @@
+'use client';
+
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { useToast } from '@/components/admin/Toast';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { AGGREGATE_BUILTIN_NAMES, FORMATS, HEADER_DESCRIPTION_MAX_WORDS, capWords, isDuplicateName, makeTitleCard } from '@/data/templateSchema';
+import { isOurHeader } from '@/lib/profitLoss/headerUsage';
+import { matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
+import { itemUsages, withoutTitleCard } from '@/lib/profitLoss/sectionItems';
+import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaText, Muted, Tag } from './InlineTable';
+
+// Title Card › New — every title card in one table, edited in place:
+//   Id | Title Card Name | Formula · Main Value | Formula · Sub Value | Hover Description | Details | Edit / Delete / Save
+// The Hover Description is the ⓘ beside the card's name on the dashboard
+// (KpiCard). Details = each value's type + format, and the admin's own notes.
+// Colours stay in the Current view.
+
+const VALUE_TYPES = [['formula', 'Formula'], ['number', 'Number'], ['text', 'Text']];
+const TYPE_LABEL = Object.fromEntries(VALUE_TYPES);
+const COLUMNS = [
+  { key: 'name', label: 'Title Card Name', width: 13 },
+  { key: 'main', label: 'Formula · Main Value', width: 21 },
+  { key: 'sub', label: 'Formula · Sub Value', width: 18 },
+  { key: 'description', label: 'Hover Description', width: 17, hint: 'Shown on the dashboard when hovering the ⓘ beside the card name' },
+  { key: 'details', label: 'Details', width: 15, hint: 'Each value’s type and format, and your own notes' },
+];
+
+const valuesOf = (c) => ({
+  name: c.name || '',
+  mainType: c.mainValue?.type || 'formula',
+  main: c.mainValue?.formula || '',
+  mainFormat: c.mainValue?.format || 'money',
+  subType: c.subValue?.type || 'formula',
+  sub: c.subValue?.formula || '',
+  subFormat: c.subValue?.format || 'int',
+  description: c.description || '',
+  details: c.details || '',
+});
+const BLANK = valuesOf({ name: '' });
+
+export default function TitleCardTable({ draft, query = '', sort, activeId = null, onActiveId = () => {}, full = false }) {
+  const { addToast } = useToast();
+  const { config, setConfig, addItem, patchItem } = draft;
+  const cards = config.titleCards || [];
+  const headers = config.headers || [];
+  const [adding, setAdding] = useState(false);
+  const [deleteId, setDeleteId] = useState(null);
+
+  // Formula names — as the Current view's editor offers them.
+  const names = [...headers.map((h) => h.name), ...AGGREGATE_BUILTIN_NAMES];
+  const listNames = [...headers.filter(isOurHeader).map((h) => h.name), ...AGGREGATE_BUILTIN_NAMES];
+  const dateNames = headers.filter((h) => h.type === 'date').map((h) => h.name);
+
+  const valueCell = (slot, card) => function valueCellOf({ editing, values: v, set, focus }) {
+    const type = editing ? v[`${slot}Type`] : card[`${slot}Value`]?.type || 'formula';
+    const text = editing ? v[slot] : card[`${slot}Value`]?.formula || '';
+    const label = `${slot === 'main' ? 'Main' : 'Sub'} value — ${v.name || card.name || 'new title card'}`;
+    if (editing) {
+      return type === 'formula'
+        ? <FormulaCell value={text} onChange={(f) => set({ [slot]: f })} autoFocus={focus} title={label} names={names} listNames={listNames} dateNames={dateNames} placeholder="e.g. SUM([Settlement])" />
+        : <CellInput value={text} onChange={(f) => set({ [slot]: f })} autoFocus={focus} placeholder={type === 'number' ? 'e.g. 0' : 'text'} label={label} />;
+    }
+    if (!String(text).trim()) return <Muted>—</Muted>;
+    return type === 'formula'
+      ? <FormulaText formula={text} names={names} />
+      : <span className="flex flex-wrap items-center gap-1"><span className="text-foreground">{text}</span><Tag>{TYPE_LABEL[type] || type}</Tag></span>;
+  };
+
+  const render = (card) => function titleCardCell(col, ctx) {
+    const { editing, values: v, set, focus } = ctx;
+    if (col === 'name') {
+      if (editing) return <CellInput value={v.name} onChange={(name) => set({ name })} autoFocus={focus} placeholder="Title card name" />;
+      return (
+        <span className="flex items-center gap-1.5">
+          {(card.bgColor || card.textColor) && (
+            <span title="Its own colours" className="h-3 w-3 shrink-0 rounded-full border border-divider-light" style={{ backgroundColor: card.bgColor || undefined, outline: card.textColor ? `2px solid ${card.textColor}` : undefined, outlineOffset: -2 }} />
+          )}
+          <span className="break-words font-semibold text-foreground">{card.name || 'Untitled'}</span>
+        </span>
+      );
+    }
+    if (col === 'main' || col === 'sub') return valueCell(col, card)(ctx);
+    if (col === 'description') {
+      if (editing) return <CellArea value={v.description} onChange={(description) => set({ description })} autoFocus={focus} maxWords={HEADER_DESCRIPTION_MAX_WORDS} placeholder="What this card shows — the ⓘ beside its name on the dashboard" />;
+      return card.description ? <p className="whitespace-pre-line break-words text-[12px] text-foreground">{card.description}</p> : <Muted>—</Muted>;
+    }
+    // details
+    if (editing) {
+      const line = (slot, label) => (
+        <span className="flex flex-wrap items-center gap-1">
+          <span className="w-8 text-[11px] text-subtle">{label}</span>
+          <CellSelect value={v[`${slot}Type`]} onChange={(t) => set({ [`${slot}Type`]: t })} options={VALUE_TYPES} label={`${label} type`} />
+          <CellSelect value={v[`${slot}Format`]} onChange={(f) => set({ [`${slot}Format`]: f })} options={FORMATS.map((f) => [f, f])} label={`${label} format`} />
+        </span>
+      );
+      return (
+        <div className="flex flex-col gap-1.5">
+          {line('main', 'Main')}
+          {line('sub', 'Sub')}
+          <CellArea value={v.details} onChange={(details) => set({ details })} rows={2} placeholder="Your own notes (not shown on the dashboard)" />
+        </div>
+      );
+    }
+    return (
+      <span className="flex flex-col gap-1 text-[11.5px] text-muted">
+        <span>Main: {TYPE_LABEL[card.mainValue?.type] || 'Formula'} · {card.mainValue?.format || 'money'}</span>
+        <span>Sub: {TYPE_LABEL[card.subValue?.type] || 'Formula'} · {card.subValue?.format || 'int'}</span>
+        {String(card.details || '').trim() && <span className="whitespace-pre-line break-words text-[12px]">{card.details}</span>}
+      </span>
+    );
+  };
+
+  const fieldsOf = (v, card = {}) => ({
+    name: String(v.name || '').trim(),
+    mainValue: { ...(card.mainValue || {}), type: v.mainType, formula: String(v.main || '').trim(), format: v.mainFormat },
+    subValue: { ...(card.subValue || {}), type: v.subType, formula: String(v.sub || '').trim(), format: v.subFormat },
+    description: capWords(String(v.description || '').trim()),
+    details: String(v.details || '').trim(),
+  });
+  const problemOf = (id, name) => {
+    if (!name) return 'Give the title card a name';
+    if (isDuplicateName(cards, id, name)) return `Another title card is already called “${name}”`;
+    return '';
+  };
+  const save = (card) => (v) => {
+    const fields = fieldsOf(v, card);
+    const problem = problemOf(card.id, fields.name);
+    if (problem) return problem;
+    patchItem('titleCards', card.id, fields);
+    return '';
+  };
+  const saveNew = (v) => {
+    const fields = fieldsOf(v);
+    const problem = problemOf(null, fields.name);
+    if (problem) return problem;
+    const base = makeTitleCard(fields.name);
+    const item = { ...base, ...fieldsOf(v, base) };
+    addItem('titleCards', item);
+    onActiveId(item.id);
+    setAdding(false);
+    addToast(`Title card “${item.name}” added — pick it in a Tab to show it`);
+    return '';
+  };
+
+  const listed = sortItems(cards, sort).filter((c) => matchesQuery(c.name, query));
+  // What each cell shows, in words — what the column filters and sorts read.
+  const valueText = (v) => `${TYPE_LABEL[v?.type] || 'Formula'} · ${v?.format || 'money'}`;
+  const rows = listed.map((c, i) => ({
+    key: c.id,
+    num: i + 1,
+    idTitle: c.id,
+    values: valuesOf(c),
+    texts: {
+      name: c.name || '',
+      main: c.mainValue?.formula || '',
+      sub: c.subValue?.formula || '',
+      description: c.description || '',
+      details: `Main ${valueText(c.mainValue)} · Sub ${valueText(c.subValue)}`,
+    },
+    autoFocus: 'main',
+    render: render(c),
+    onSave: save(c),
+    onDelete: () => setDeleteId(c.id),
+  }));
+  if (adding) {
+    rows.unshift({
+      key: '__new__', num: '+', tone: 'new', pinned: true, values: BLANK, autoEdit: true, autoFocus: 'name',
+      render: render({ name: '' }), onSave: saveNew, onCancel: () => setAdding(false),
+    });
+  }
+
+  const target = cards.find((c) => c.id === deleteId) || null;
+  const usedIn = target ? itemUsages(config, 'titleCard', target.id) : [];
+
+  return (
+    <div className={`flex flex-col gap-2 ${full ? 'min-h-0 flex-1' : ''}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          disabled={adding}
+          className="inline-flex items-center gap-1.5 rounded-full bg-action px-3.5 py-1.5 text-[13px] font-semibold text-white hover:bg-action-hover disabled:opacity-40"
+        >
+          <Plus size={14} /> Add New Title Card
+        </button>
+        <span className="ml-auto text-[12px] text-subtle">{listed.length} of {cards.length} · click any cell to edit its row</span>
+      </div>
+      <InlineTable
+        columns={COLUMNS}
+        groups={[{ key: 'all', rows }]}
+        full={full}
+        selectedKey={activeId}
+        empty={cards.length ? 'No title card matches.' : 'No title cards yet — press Add New Title Card.'}
+      />
+      <ConfirmDialog
+        open={!!target}
+        title={`Delete title card “${target?.name || ''}”?`}
+        description={usedIn.length ? `It's shown in ${usedIn.join(', ')} — it is taken off ${usedIn.length === 1 ? 'that tab' : 'those tabs'} too.` : 'It isn’t shown in any Tab or Overview Tab.'}
+        onConfirm={() => {
+          setConfig((c) => withoutTitleCard(c, target.id));
+          if (target.id === activeId) onActiveId(null);
+          addToast(`Title card “${target.name}” deleted`);
+          setDeleteId(null);
+        }}
+        onCancel={() => setDeleteId(null)}
+      />
+    </div>
+  );
+}

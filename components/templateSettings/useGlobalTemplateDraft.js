@@ -10,6 +10,7 @@ import {
 } from '@/lib/profitLoss/templatesApi';
 import { withVersionGroups } from '@/lib/profitLoss/headerGroups';
 import { withVersionMarketplaces } from '@/lib/profitLoss/versionMarketplaces';
+import { newlyLinked, withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
 // Owns the singleton Global Settings draft — and with it EVERYTHING
 // Template Settings edits, all of it versioned together: Headers (each with
@@ -60,11 +61,17 @@ export function versionToOpen(versions = []) {
 // way). A version with no marketplaces / groups of its own gets `legacy`'s
 // (see above) — as an unsaved change; with the marketplace rows unreadable
 // it can't be opened at all (null), or a save would store no marketplaces.
+// Headers named after a marketplace ("&MS Cancelled" = Meesho's
+// "Cancelled") become sub headers of their Our Header as it opens — renamed
+// "Meesho_Cancelled", the Our Header made when there is none
+// (marketplaceHeaderLinks.js) — also as an unsaved change; `autoLinked`
+// says what changed ({ items: [{ from, to }], made } | null).
 function editorConfig(stored, legacy) {
   const base = withFixedHeaders(stored && Object.keys(stored).length ? stored : makeEmptyGlobalConfig());
   if (!Array.isArray(base.marketplaces) && !legacy?.rows) return null;
   const cfg = withVersionGroups(withVersionMarketplaces(base, legacy?.rows || []), legacy?.groups || null);
-  return { cfg, saved: JSON.stringify(base) };
+  const linked = withMarketplaceHeaderLinks(cfg);
+  return { cfg: linked, saved: JSON.stringify(base), autoLinked: newlyLinked(cfg, linked) };
 }
 
 // A save the hub turned down, in the shape the builder's toasts read.
@@ -78,16 +85,25 @@ export default function useGlobalTemplateDraft() {
   const [versions, setVersions] = useState([]);
   const [activeVersionId, setActiveVersionId] = useState(null); // null = "New draft"
   const [baseVersionId, setBaseVersionId] = useState(null); // New draft only: the version its content started from
-  const [config, setConfig] = useState(() => makeEmptyGlobalConfig());
+  const [config, setLoadedConfig] = useState(() => makeEmptyGlobalConfig());
+  // Every edit goes through here: after it, each marketplace header
+  // ("Meesho_Cancelled") is renamed to match its marketplace and common
+  // header, and links that no longer hold are dropped
+  // (lib/profitLoss/marketplaceHeaderLinks.js). A version is opened as saved.
+  const setConfig = useCallback((next) => {
+    setLoadedConfig((c) => withMarketplaceHeaderLinks(typeof next === 'function' ? next(c) : next));
+  }, []);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(makeEmptyGlobalConfig()));
+  const [autoLinked, setAutoLinked] = useState(null); // what opening the version did by itself (newlyLinked)
   const [saving, setSaving] = useState(false);
   const legacy = useRef({ rows: null, groups: null }); // the marketplace rows + header group tables, read once at load
   // Open a stored version's config in the editor → false when it can't be.
   const openConfig = useCallback((stored) => {
     const opened = editorConfig(stored, legacy.current);
     if (!opened) return false;
-    setConfig(opened.cfg);
+    setLoadedConfig(opened.cfg);
     setSavedJson(opened.saved);
+    setAutoLinked(opened.autoLinked);
     return true;
   }, []);
 
@@ -172,34 +188,38 @@ export default function useGlobalTemplateDraft() {
   // ── generic mutators (the shape every section editor expects) ─────────────
   const patchConfig = useCallback((patch) => {
     setConfig((c) => ({ ...c, ...(typeof patch === 'function' ? patch(c) : patch) }));
-  }, []);
+  }, [setConfig]);
   const addItem = useCallback((key, item) => {
     setConfig((c) => ({ ...c, [key]: [...(c[key] || []), item] }));
-  }, []);
+  }, [setConfig]);
   const patchItem = useCallback((key, id, patch) => {
     setConfig((c) => ({
       ...c,
       [key]: (c[key] || []).map((it) => (it.id === id ? { ...it, ...(typeof patch === 'function' ? patch(it) : patch) } : it)),
     }));
-  }, []);
+  }, [setConfig]);
   const removeItem = useCallback((key, id) => {
     setConfig((c) => ({ ...c, [key]: (c[key] || []).filter((it) => it.id !== id) }));
-  }, []);
+  }, [setConfig]);
 
   // ── save ───────────────────────────────────────────────────────────────
   // What is in the editor as a NEW version — a draft, numbered by the hub
   // as the next whole number (v94, v95, …), which becomes the selected
-  // version. → { ok, created: true, version }
-  const saveNewVersion = useCallback(async ({ note = '' } = {}) => {
+  // version. → { ok, created: true, version }. `config` (optional) = save
+  // this instead of what is in the editor, and put it in the editor too —
+  // for a change made and saved in one go (Header › Auto Setup).
+  const saveNewVersion = useCallback(async ({ note = '', config: given = null } = {}) => {
     if (!templateId) return { ok: false, error: 'Global Settings not loaded yet' };
+    const toSave = given ? withMarketplaceHeaderLinks(given) : config;
     setSaving(true);
     try {
-      const res = await saveDraftVersion(templateId, { config, note });
+      const res = await saveDraftVersion(templateId, { config: toSave, note });
       if (!res.ok) return failed(res);
       const v = res.data.version;
+      if (given) setLoadedConfig(toSave);
       setActiveVersionId(v.id);
       setBaseVersionId(null);
-      setSavedJson(JSON.stringify(config));
+      setSavedJson(JSON.stringify(toSave));
       await reloadMeta();
       return { ok: true, created: true, version: v };
     } finally {
@@ -260,7 +280,7 @@ export default function useGlobalTemplateDraft() {
     loading, loadError, saving,
     template, versions, activeVersionId,
     config, dirty, errors: validation.errors, valid: validation.ok,
-    headerIds,
+    headerIds, autoLinked,
     setConfig, patchConfig, addItem, patchItem, removeItem,
     liveVersion, activeVersion, baseVersion,
     selectVersion, saveNewVersion, publish, removeVersion, reloadMeta,

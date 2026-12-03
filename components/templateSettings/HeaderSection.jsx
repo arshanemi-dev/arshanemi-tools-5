@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Columns3, Download, Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
+import { BookOpen, BrushCleaning, Columns3, Download, Link2, Loader2, Pencil, Plus, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
 import { marketplaceColumns, withAddedMappings, withoutHeaderMappings, withoutMapping } from '@/lib/profitLoss/marketplaceHeaders';
 import { formulaUsages, headerNameProblem, headerUsages, withHeaderUpdate, withoutAutoImported, withoutHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery } from '@/lib/profitLoss/listSort';
@@ -18,6 +18,11 @@ import ListSearchSort from './ListSearchSort';
 import { downloadCategoriesWorkbook } from '@/lib/sheet/mappingWorkbook';
 import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, withAcceptedSheetChanges } from '@/lib/sheet/ourHeadersSheet';
 import HeaderImportModal from './HeaderImportModal';
+import HeaderMarketplaceTable from './HeaderMarketplaceTable';
+import AutoSetupModal from './AutoSetupModal';
+import CleanupModal from './CleanupModal';
+import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
+import { linkOf, linkedHeadersOf, subHeaderPlan, withOurHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
 // Header — Our Headers (the global config's own headers) and their mapping
 // onto every marketplace's saved sheet headers:
@@ -46,11 +51,14 @@ import HeaderImportModal from './HeaderImportModal';
 // one "Our Headers (<group>)" column per ticked group; a header in one of the
 // admin's own groups is tagged with it) and every Our Header's Show / Hide switch
 // (hidden = never a dashboard column).
+// The Current | New tabs before Full Page switch the whole section: Current
+// is all of the above; New is HeaderMarketplaceTable — every Our Header
+// with one row per marketplace ("Meesho_Cancelled"…), edited in place.
 const VIEW_KEY = 'pl-template-header-view'; // the Show: Mapped / Unmapped toggles
 
 export default function HeaderSection({ draft, activeId: activeIdProp, onActiveId, marketplaces = null, mappingSaver = null, headerGroups = null }) {
   const { addToast } = useToast();
-  const { config, setConfig, addItem } = draft;
+  const { config, setConfig } = draft;
   const headers = config.headers || [];
   const [localId, setLocalId] = useState(null);
   const activeId = activeIdProp !== undefined ? activeIdProp : localId;
@@ -144,26 +152,21 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     try { window.localStorage.setItem(VIEW_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     return next;
   });
-  // Full Page — the section covers the whole screen (over the sidebar and
-  // the Save Version bar) for room to work; Minimize or Esc goes back. Esc
-  // first closes an open dropdown / popup, only then the full page.
-  const [full, setFull] = useState(false);
+  const [pane, setPane] = useSectionView('header'); // Current | New
+  // Headers named after a marketplace that can't be sub headers yet (their
+  // Our Header is a Formula…) — listed in the New view with why.
+  const subSkipped = useMemo(() => (pane === 'new' ? subHeaderPlan(config).skipped : []), [pane, config]);
+  // Headers linked by name as this version opened ("&MS Cancelled" →
+  // "Meesho_Cancelled") — listed above the table until dismissed.
+  const [autoSeen, setAutoSeen] = useState(null);
+  const autoLinked = draft.autoLinked?.items || [];
+  const autoMade = draft.autoLinked?.made || 0;
+  const showAuto = !!draft.autoLinked && autoSeen !== draft.autoLinked;
   const [importDiff, setImportDiff] = useState(null); // the uploaded Our Headers Sheet's changes, under review
-  const popupOpen = !!modal || !!deleteId || !!importDiff;
-  useEffect(() => {
-    if (!full) return undefined;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e) => {
-      if (e.key !== 'Escape' || popupOpen || document.querySelector('#section-header .dropdown-panel-in')) return;
-      setFull(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [full, popupOpen]);
+  const [autoOpen, setAutoOpen] = useState(false); // Auto Setup (AutoSetupModal — lib/profitLoss/autoSetup.js)
+  const [cleanOpen, setCleanOpen] = useState(false); // Clean Up (CleanupModal — lib/profitLoss/headerCleanup.js)
+  const popupOpen = !!modal || !!deleteId || !!importDiff || autoOpen || cleanOpen;
+  const [full, setFull] = useFullPage('section-header', popupOpen); // Full Page — SectionViewControls.jsx
 
   const isMappedHeader = (h) => (h.fromHeaders || []).length > 0 || mappedIds.has(h.id);
   // The table reports how many are Mapped in what is on screen now (shown
@@ -173,14 +176,20 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   const mappedCount = viewMapped ? viewMapped.mapped : headers.filter(isMappedHeader).length;
   const countTotal = viewMapped ? viewMapped.total : headers.length;
   const deleteTarget = headers.find((h) => h.id === deleteId) || null;
+  // An Our Header goes with its marketplace headers ("Meesho_Cancelled"…
+  // — marketplaceHeaderLinks.js): they only exist to feed it.
+  const deleteFamily = deleteTarget ? [...linkedHeadersOf(headers, deleteTarget.id).values()] : [];
+  const deleteAll = deleteTarget ? [deleteTarget, ...deleteFamily] : [];
   const deleteUsages = deleteTarget ? headerUsages(config, deleteTarget) : [];
   // A header a formula still names isn't deleted: the confirm says which
-  // formulas to change first (formulaUsages).
-  const deleteBlockedBy = deleteTarget ? formulaUsages(config, deleteTarget) : [];
+  // formulas to change first (formulaUsages) — a formula of one of the
+  // headers going with it doesn't count.
+  const familyFormula = new Set(deleteAll.map((h) => `Header “${h.name}” formula`));
+  const deleteBlockedBy = [...new Set(deleteAll.flatMap((h) => formulaUsages(config, h)))].filter((u) => !familyFormula.has(u));
   // Marketplaces that map a column to the header being deleted — their
   // mappings go with it (otherwise they'd linger, mapped to nothing).
   const mappedIn = (id) => (marketplaces || []).filter((t) => (t.config?.fileSlots || []).some((s) => (s.mappings || []).some((m) => m.headerId === id)));
-  const deleteMappedIn = deleteTarget ? mappedIn(deleteTarget.id) : [];
+  const deleteMappedIn = deleteTarget ? (marketplaces || []).filter((t) => deleteAll.some((h) => mappedIn(h.id).includes(t))) : [];
   // Where the header being edited is used — shown in the Edit popup, so a
   // rename says up front which formulas it rewrites.
   const editTarget = modal?.mode === 'edit' ? headers.find((h) => h.id === modal.id) || null : null;
@@ -262,27 +271,33 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   // A rename (here or in the table) rewrites every formula that named the
   // old name — withHeaderUpdate — so a name another header already has is
   // refused: the two would read as one.
-  const saveModal = (form) => {
-    const problem = headerNameProblem(config, modal?.mode === 'edit' ? modal.id : form.id, form.name);
-    if (problem) { addToast(problem, 'error'); return; }
-    if (modal?.mode === 'edit') {
-      const usages = renamedIn(modal.id, form.name);
-      setConfig((c) => withHeaderUpdate(c, modal.id, form));
-      addToast(`Header “${form.name}” updated${usages}`);
-    } else {
-      addItem('headers', form);
-      setActiveId(form.id);
-      addToast(`Header “${form.name}” added`);
+  // Add = marketplaces first, then the name: the Our Header (unless it is
+  // there) and a sub header for each ticked marketplace (withOurHeaderAdded).
+  const saveModal = (form, { marketplaceIds = [] } = {}) => {
+    if (modal?.mode !== 'edit') {
+      const made = withOurHeaderAdded(config, form, marketplaceIds);
+      if (made.problem) { addToast(made.problem, 'error'); return; }
+      setConfig((c) => withOurHeaderAdded(c, form, marketplaceIds).config);
+      setActiveId(made.base.id);
+      addToast(`${made.existed ? `“${made.base.name}” gets` : `Header “${made.base.name}” added`}${made.subs.length ? `${made.existed ? '' : ' with'} ${made.subs.join(', ')}` : ''}`);
+      setModal(null);
+      return;
     }
+    const problem = headerNameProblem(config, modal.id, form.name);
+    if (problem) { addToast(problem, 'error'); return; }
+    const usages = renamedIn(modal.id, form.name);
+    setConfig((c) => withHeaderUpdate(c, modal.id, form));
+    addToast(`Header “${form.name}” updated${usages}`);
     setModal(null);
   };
 
   const confirmDeleteHeader = () => {
     if (!deleteTarget || deleteTarget.reserved || deleteBlockedBy.length) { setDeleteId(null); return; }
-    setConfig((c) => withoutHeader(c, deleteTarget.id));
-    for (const t of deleteMappedIn) mappingSaver?.update(t.id, (cfg) => withoutHeaderMappings(cfg, [deleteTarget.id]));
-    addToast(`Header “${deleteTarget.name}” deleted${deleteMappedIn.length ? ` · its mappings removed from ${deleteMappedIn.map((t) => t.marketplaceName).join(', ')}` : ''}`);
-    if (deleteTarget.id === activeId) setActiveId(null);
+    const ids = deleteAll.map((h) => h.id);
+    setConfig((c) => ids.reduce((acc, id) => withoutHeader(acc, id), c));
+    for (const t of deleteMappedIn) mappingSaver?.update(t.id, (cfg) => withoutHeaderMappings(cfg, ids));
+    addToast(`Header “${deleteTarget.name}” deleted${deleteFamily.length ? ` with ${deleteFamily.length} marketplace header${deleteFamily.length === 1 ? '' : 's'}` : ''}${deleteMappedIn.length ? ` · mappings removed from ${deleteMappedIn.map((t) => t.marketplaceName).join(', ')}` : ''}`);
+    if (ids.includes(activeId)) setActiveId(null);
     setDeleteId(null);
   };
 
@@ -297,6 +312,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
 
   // Row Edit → Save in the table: rename only (type / formula live in the Edit popup).
   const renameHeader = (id, name) => {
+    if (linkOf(headers.find((h) => h.id === id))) { addToast('A marketplace header is named automatically — <Marketplace>_<Our Header>. Rename the marketplace or the Our Header instead.', 'error'); return; }
     const problem = headerNameProblem(config, id, name);
     if (problem) { addToast(problem, 'error'); return; }
     const usages = renamedIn(id, name);
@@ -381,21 +397,106 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   const btn = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium';
 
   return (
-    <div id="section-header" className={full ? 'fixed inset-0 z-[60] flex flex-col bg-background p-3 sm:p-4' : 'scroll-mt-24'}>
+    <div id="section-header" className={sectionBoxClass(full)}>
       <SectionHead
         title="Header"
         right={(
-          <button
-            type="button"
-            onClick={() => setFull((v) => !v)}
-            title={full ? 'Back to the normal page (Esc)' : 'Cover the whole screen — hides the sidebar and the Save Version bar'}
-            className="inline-flex items-center gap-1.5 rounded-full border border-divider-light px-3 py-1.5 text-[13px] font-medium text-foreground hover:bg-card-hover"
-          >
-            {full ? <><Minimize2 size={14} /> Minimize</> : <><Maximize2 size={14} /> Full Page</>}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAutoOpen(true)}
+              disabled={marketplaces === null || !mpCount}
+              title="Map every marketplace's sheet columns to your headers and write each marketplace's formulas (status counts, P&L) — you see the list first, then it saves a new version"
+              className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-hover disabled:opacity-40"
+            >
+              <Wand2 size={14} /> Auto Setup
+            </button>
+            <button
+              type="button"
+              onClick={() => setCleanOpen(true)}
+              title="Delete the Our Headers with _ or - in their name that no formula uses and nothing shows — you tick which first"
+              className="inline-flex items-center gap-1.5 rounded-full border border-neg/40 px-3 py-1.5 text-[13px] font-semibold text-neg hover:bg-neg/10"
+            >
+              <BrushCleaning size={14} /> Clean Up
+            </button>
+            <SectionViewTabs value={pane} onChange={setPane} />
+            <FullPageButton full={full} onToggle={() => setFull((v) => !v)} />
+          </div>
         )}
       />
 
+      {showAuto && (
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-lg border border-action/30 bg-action-soft px-3 py-2 text-[12px] text-foreground">
+          <p className="min-w-0 flex-1">
+            <span className="font-semibold">{autoLinked.length} header{autoLinked.length === 1 ? '' : 's'} became sub headers</span>
+            {autoMade > 0 && <> under <span className="font-semibold">{autoMade} new Our Header{autoMade === 1 ? '' : 's'}</span></>} — their name
+            says the marketplace (MS = Meesho, FL = Flipkart…) and the rest is their Our Header, so each now sits under it, renamed
+            &lt;Marketplace&gt;_&lt;Our Header&gt;, with every formula that used it:{' '}
+            <span className="text-muted">{autoLinked.slice(0, 6).map((x) => `${x.from} → ${x.to}`).join(' · ')}{autoLinked.length > 6 ? ` · and ${autoLinked.length - 6} more` : ''}</span>.
+            {' '}Save New Version to keep it.
+          </p>
+          <button type="button" onClick={() => setAutoSeen(draft.autoLinked)} className="shrink-0 rounded-full px-2 py-0.5 font-semibold text-link hover:underline">OK</button>
+        </div>
+      )}
+
+      {pane === 'new' ? (
+        <div className={`space-y-3 rounded-xl border border-divider bg-background py-4 ${full ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
+          <div className="space-y-2">
+            {headerGroups && (
+              <HeaderGroupsRow
+                g={headerGroups}
+                headers={headers}
+                selectedIds={onGroups.map((g) => g.id)}
+                onToggle={toggleGroup}
+                onAll={setAllGroups}
+              />
+            )}
+            <MarketplaceFilterRow
+              items={marketplaceItems}
+              selectedIds={shownMarketplaceIds}
+              onToggle={toggleMarketplace}
+              onAll={setAllMarketplaces}
+            />
+          </div>
+          <ListSearchSort
+            className="px-4"
+            query={query}
+            onQuery={setQuery}
+            sort={sort}
+            onSort={setSort}
+            placeholder="Search Our Headers and their marketplace names…"
+          />
+          {(marketplaces === null || !mpCount) && (
+            <p className="px-4 text-[11.5px] text-subtle">
+              {marketplaces === null ? 'Loading marketplaces…' : 'No marketplaces yet — add one under Market Place to give each Our Header its marketplace rows.'}
+            </p>
+          )}
+          {subSkipped.length > 0 && (
+            <details className="mx-4 rounded-lg border border-neg/30 bg-neg/5 px-3 py-2 text-[12px]">
+              <summary className="cursor-pointer font-semibold text-foreground">
+                {subSkipped.length} header{subSkipped.length === 1 ? '' : 's'} named after a marketplace can&rsquo;t be a sub header yet
+              </summary>
+              <ul className="mt-1 space-y-0.5 text-muted">
+                {subSkipped.map((x) => <li key={x.header.id}><span className="font-medium text-foreground">{x.header.name}</span> — {x.why}</li>)}
+              </ul>
+            </details>
+          )}
+          <HeaderMarketplaceTable
+            config={config}
+            setConfig={setConfig}
+            marketplaces={marketplaces || []}
+            shownMarketplaceIds={shownMarketplaceIds}
+            query={query}
+            sort={sort}
+            groupFilter={groupFilter}
+            groupTag={groupTag}
+            isHiddenOf={groupsReady ? headerGroups.isHidden : () => false}
+            onDelete={setDeleteId}
+            activeId={activeId}
+            full={full}
+          />
+        </div>
+      ) : (
       <div className={`space-y-4 rounded-xl border border-divider bg-background py-4 ${full ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
         {/* Toolbar — Add always; Edit / Delete once an Our Header is ticked; then Mapped */}
         <div className="flex flex-wrap items-center gap-2 px-4">
@@ -558,6 +659,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
           busy={saving}
         />
       </div>
+      )}
 
       {modal && (
         <HeaderEditModal
@@ -566,6 +668,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
           header={editTarget}
           headers={headers}
           usages={editUsages}
+          marketplaces={marketplaceItems}
           onClose={() => setModal(null)}
           onSave={saveModal}
         />
@@ -574,6 +677,9 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
       {infoOpen && (
         <HeaderFormulaInfoModal open headers={headers} groupOf={groupOfHeader} onClose={() => setInfoOpen(false)} />
       )}
+
+      {autoOpen && <AutoSetupModal draft={draft} onClose={() => setAutoOpen(false)} />}
+      {cleanOpen && <CleanupModal draft={draft} onClose={() => setCleanOpen(false)} />}
 
       {importDiff && (
         <HeaderImportModal
@@ -588,8 +694,8 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
         open={!!deleteTarget}
         title={deleteBlockedBy.length ? `“${deleteTarget?.name || ''}” can’t be deleted yet` : `Delete header “${deleteTarget?.name || ''}”?`}
         description={deleteBlockedBy.length
-          ? `It's used in ${deleteBlockedBy.join(', ')}. Change ${deleteBlockedBy.length === 1 ? 'that formula' : 'those formulas'} so ${deleteBlockedBy.length === 1 ? 'it no longer uses' : 'they no longer use'} it, then delete it.`
-          : `${deleteUsages.length
+          ? `${deleteFamily.length ? `It or its marketplace headers (${deleteFamily.map((h) => h.name).join(', ')}) are` : 'It\'s'} used in ${deleteBlockedBy.join(', ')}. Change ${deleteBlockedBy.length === 1 ? 'that formula' : 'those formulas'} so ${deleteBlockedBy.length === 1 ? 'it no longer uses' : 'they no longer use'} it, then delete it.`
+          : `${deleteFamily.length ? `Its marketplace headers go with it: ${deleteFamily.map((h) => h.name).join(', ')}. ` : ''}${deleteUsages.length
             ? `It's used in ${deleteUsages.join(', ')}. It will be removed from those Tab / Overview Tab / Graph picks.`
             : 'It isn’t used in any Tab, Overview Tab, Graph or formula.'}${deleteMappedIn.length ? ` Its mappings in ${deleteMappedIn.map((t) => t.marketplaceName).join(', ')} are removed too.` : ''}`}
         confirmLabel={deleteBlockedBy.length ? 'OK' : undefined}

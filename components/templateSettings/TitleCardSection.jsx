@@ -11,6 +11,8 @@ import SectionHead from './SectionHead';
 import NameField from './NameField';
 import ListSearchSort from './ListSearchSort';
 import ColorField from './ColorField';
+import TitleCardTable from './TitleCardTable';
+import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
 
 const FORMATS = ['money', 'int', 'pct', 'text'];
 
@@ -54,7 +56,8 @@ function ValueEditor({ label, value, onChange, refNames, listNames, previewScope
 // text / background colour (empty = the theme's). A compact list
 // (search + Name / Created sort — ListSearchSort) beside the editor for
 // whichever card is active; it shares the active card with the sidebar list,
-// where rename / delete live.
+// where rename / delete live. The Current | New tabs before Full Page: New
+// is TitleCardTable — every card in one table, edited in place.
 export default function TitleCardSection({ draft, activeId: activeIdProp, onActiveId }) {
   const { config, addItem, patchItem } = draft;
   const cards = config.titleCards || [];
@@ -65,6 +68,8 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState(DEFAULT_LIST_SORT);
   const listed = sortItems(cards, sort).filter((c) => matchesQuery(c.name, query));
+  const [pane, setPane] = useSectionView('titleCard'); // Current | New
+  const [full, setFull] = useFullPage('section-title-card');
 
   // The Header List offers Our Headers only; the preview still resolves every
   // header so an older formula referencing a sheet header keeps previewing.
@@ -80,17 +85,29 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
   };
 
   return (
-    <div id="section-title-card" className="scroll-mt-24">
+    <div id="section-title-card" className={sectionBoxClass(full)}>
       <SectionHead
         title="Title Card"
         desc="A card name plus a main value and a sub value — each its own formula."
         right={(
-          <button type="button" onClick={addCard} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
-            <Plus size={12} /> Add Title Card
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {pane === 'current' && (
+              <button type="button" onClick={addCard} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
+                <Plus size={12} /> Add Title Card
+              </button>
+            )}
+            <SectionViewTabs value={pane} onChange={setPane} />
+            <FullPageButton full={full} onToggle={() => setFull((v) => !v)} />
+          </div>
         )}
       />
-      <div className="space-y-3 rounded-xl border border-divider bg-background p-4">
+      {pane === 'new' ? (
+        <div className={`space-y-3 rounded-xl border border-divider bg-background p-4 ${full ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
+          <ListSearchSort query={query} onQuery={setQuery} sort={sort} onSort={setSort} placeholder="Search title cards…" shown={listed.length} total={cards.length} />
+          <TitleCardTable draft={draft} query={query} sort={sort} activeId={activeId} onActiveId={setActiveId} full={full} />
+        </div>
+      ) : (
+      <div className={`space-y-3 rounded-xl border border-divider bg-background p-4 ${full ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
         <ListSearchSort
           query={query}
           onQuery={setQuery}
@@ -171,6 +188,7 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

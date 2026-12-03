@@ -40,6 +40,7 @@ export default function KpiCardRow({ cards = [], values = {}, editMode = false, 
           <div key={card.id} data-preview-hl={on || undefined} className={`${slots ? 'min-w-0' : 'min-w-[180px] max-w-[260px] flex-1'} rounded-2xl ${on ? HL_BOX : ''}`}>
             <KpiCard
               name={card.name}
+              description={card.description}
               mainDisplay={v.main?.display}
               mainRaw={v.main?.raw}
               subDisplay={v.sub?.display}

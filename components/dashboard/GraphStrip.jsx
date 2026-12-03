@@ -2,6 +2,7 @@
 
 import TemplateChart from './TemplateChart';
 import ArrangeControl from './ArrangeControl';
+import HeaderInfoTip from './HeaderInfoTip';
 import { HL_BOX, isHighlighted, usePreviewHighlight } from './previewHighlight';
 
 // A tab's graph row. `graphs` = the tab's ordered [{ id, span }]; `series` =
@@ -23,7 +24,11 @@ export default function GraphStrip({ graphs = [], series = {}, editMode = false,
           } ${isHighlighted(hl, 'graph', g.id) ? HL_BOX : ''}`}
         >
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="truncate text-sm font-semibold text-foreground">{g.data.name}</h3>
+            <h3 className="flex min-w-0 items-center gap-0.5 text-sm font-semibold text-foreground">
+              <span className="truncate">{g.data.name}</span>
+              {/* the graph's Hover Description (Template Settings › Graph) */}
+              {String(g.data.description || '').trim() && <HeaderInfoTip label={g.data.name} text={g.data.description} onDark={false} />}
+            </h3>
             <div className="flex shrink-0 items-center gap-1.5">
               <span className="text-[11px] uppercase tracking-wide text-subtle">{g.data.chartType}</span>
               {editMode && (
