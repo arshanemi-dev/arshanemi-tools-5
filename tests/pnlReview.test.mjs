@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeEmptyGlobalConfig, makeHeader, validateGlobalConfig } from '../data/templateSchema.js';
+import { makeEmptyGlobalConfig, makeHeader, makeOverviewTab, makeTitleCard, validateGlobalConfig } from '../data/templateSchema.js';
 import { evaluateFormulaTyped } from '../lib/profitLoss/formula.js';
 import { resolveTemplate } from '../lib/profitLoss/resolveTemplate.js';
 import { effectiveConfig } from '../lib/profitLoss/effectiveConfig.js';
@@ -9,7 +9,7 @@ import { linkedHeadersOf, withMarketplaceHeaderLinks, withOurHeaderAdded } from 
 import { withPaymentTemplates } from '../lib/profitLoss/paymentTemplates.js';
 import { marketplaceConfigOf, withMarketplaceConfig } from '../lib/profitLoss/versionMarketplaces.js';
 import { marketplaceColumns, withAddedMappings } from '../lib/profitLoss/marketplaceHeaders.js';
-import { planPnlReview, withNeeds, withPnlChanges, withPnlCleanup, withoutDeadLinks } from '../lib/profitLoss/pnlReview.js';
+import { planPnlReview, withNeeds, withPnlCardCleanup, withPnlChanges, withPnlCleanup, withoutDeadLinks } from '../lib/profitLoss/pnlReview.js';
 
 // Template Settings › Header › P&L Check (lib/profitLoss/pnlReview.js).
 
@@ -58,6 +58,18 @@ function fixture() {
   config = withOurHeaderAdded(config, makeHeader({ name: '1', type: 'number', source: 'manual' }), [meesho.id]).config;
   config = withOurHeaderAdded(config, makeHeader({ name: 'Satyam', type: 'number', source: 'manual' }), ids).config;
   config = { ...config, headers: config.headers.map((h) => (h.name === 'Shipping Cost' ? { ...h, fromHeaders: [...(h.fromHeaders || []), 'hdr_gone'] } : h)) };
+  // Title Cards as the admins had them — empty formulas, one misspelt, one that
+  // shows a header nothing fills — and the two P&L Overviews with their bands
+  const card = (name, format = 'money') => ({ ...makeTitleCard(name), mainValue: { type: 'formula', formula: '', format }, subValue: { type: 'formula', formula: '', format: 'int' } });
+  const cards = ['Final P&L', 'Tax ladger', 'Dispatch To RTO %', 'RTO', 'Other MP Fees'].map((n) => card(n));
+  config = {
+    ...config,
+    titleCards: cards,
+    overviewTabs: [
+      { ...makeOverviewTab('Quick P&L'), hierarchyHeaderIds: ['hdr_order_id'], fixedHeaderId: 'hdr_order_id', titleCardIds: [cards[4].id, cards[1].id, cards[0].id] },
+      { ...makeOverviewTab('Quick Order Analysis'), hierarchyHeaderIds: ['hdr_order_id'], fixedHeaderId: 'hdr_order_id', titleCardIds: [cards[3].id, cards[2].id] },
+    ],
+  };
   return withMarketplaceHeaderLinks(config);
 }
 
@@ -171,4 +183,53 @@ test('Amazon is never touched — not even an empty AMA_ header on the Clean Up 
   const listed = plan.cleanup.remove.map((x) => x.name);
   for (const n of ['AMA_Pending Duration', '&AMA Dispatch To RTO %', 'Amazon Thing']) assert.ok(!listed.includes(n), n);
   assert.ok(![...plan.items.values()].some((i) => /amazon|^ama/i.test(i.title)), 'no suggestion for Amazon');
+});
+
+test('Title Cards: formulas for the ones you have, the new ones in their band, in P&L order', () => {
+  const config = fixture();
+  const plan = planPnlReview(config);
+  const item = (id) => plan.items.get(id);
+  assert.equal(item('card:Tax Ledger').title, 'Tax ladger → Tax Ledger'); // misspelt name fixed
+  assert.match(item('card:Dispatch To RTO %').next, /^\(\[RTO\]\*100\)\/\[Dispatch Order\] · pct/); // a % divides two totals
+  assert.match(item('card:RTO').next, /^\[RTO\] · int/); // a count is a whole number, not money
+  assert.ok(item('cardnew:Net Sales'));
+  assert.ok(withNeeds(plan, ['card:Final P&L']).size >= 1);
+  assert.ok(withNeeds(plan, ['band:pnl']).has('cardnew:Net Sales')); // the order ticks the new cards it lists
+
+  const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(plan).map((i) => i.id)));
+  assert.deepEqual(validateGlobalConfig(all).errors, []);
+  const byId = new Map(all.titleCards.map((c) => [c.id, c]));
+  const band = (n) => all.overviewTabs.find((o) => o.name === n).titleCardIds.map((id) => byId.get(id).name);
+  assert.deepEqual(band('Quick P&L').slice(0, 3), ['Net Sales', 'Dispatch Amount', 'Return Amount']);
+  assert.equal(band('Quick P&L').at(-1), 'Other MP Fees'); // a card of yours not in the list stays, after them
+  assert.ok(band('Quick P&L').includes('Tax Ledger'));
+  assert.deepEqual(band('Quick Order Analysis').slice(0, 3), ['All Orders', 'Cancelled', 'Dispatch Order']);
+  assert.equal(all.titleCards.find((c) => c.name === 'Tax Ledger').mainValue.formula, '[Tax Ledger]');
+  // nothing left to suggest
+  assert.deepEqual(items(planPnlReview(all)).map((i) => i.id), []);
+  // Clean Up lists the card that shows nothing, used in Quick P&L
+  const other = planPnlReview(all).cleanup.cards.find((c) => c.name === 'Other MP Fees');
+  assert.deepEqual(other.usedIn, ['shown in Quick P&L']);
+  const gone = withPnlCardCleanup(all, other.id);
+  assert.ok(!gone.titleCards.some((c) => c.name === 'Other MP Fees'));
+  assert.ok(!gone.overviewTabs.some((o) => o.titleCardIds.includes(other.id)));
+});
+
+test('Title Card values on Meesho rows: % from totals, counts whole', () => {
+  const config = fixture();
+  const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(planPnlReview(config)).map((i) => i.id)));
+  const mp = all.marketplaces.find((m) => m.name === 'Meesho');
+  const eff = effectiveConfig(all, marketplaceConfigOf(mp), null, mp.id);
+  const row = (id, sku, status, sale, ret, settle) => ({
+    orderId: id, sku, company: 'Meesho_Test', skuCost: { cogs: 100, otherExpense: 10, costGst: 5 },
+    meta: { 'Sub Order No': id, 'Supplier SKU': sku, 'Live Order Status': status, 'Total Sale Amount (Incl. Shipping & GST)': sale, 'Total Sale Return Amount (Incl. Shipping & GST)': ret, 'Final Settlement Amount': settle, 'Product GST %': 5 },
+  });
+  // two SKUs: one 50% RTO, one 0% — the card must say 1 of 4 dispatched = 25%, not 50% + 0%
+  const rows = [row('a', 'S1', 'RTO', 400, -400, -60), row('b', 'S1', 'Delivered', 400, 0, 300), row('c', 'S2', 'Delivered', 400, 0, 300), row('d', 'S2', 'Delivered', 400, 0, 300)];
+  const out = resolveTemplate(eff, { canonicalRows: rows });
+  const card = (n) => out.titleCardValues[all.titleCards.find((c) => c.name === n).id];
+  assert.equal(card('Dispatch To RTO %').main.raw, 25);
+  assert.equal(card('RTO').main.raw, 1);
+  assert.equal(card('Net Sales').main.raw, 1200);
+  assert.equal(card('Final P&L').main.raw > 0, true);
 });

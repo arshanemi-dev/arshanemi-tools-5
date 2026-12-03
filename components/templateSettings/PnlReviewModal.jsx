@@ -7,7 +7,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { useToast } from '@/components/admin/Toast';
 import { validateGlobalConfig } from '@/data/templateSchema';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
-import { planPnlReview, withNeeds, withPnlChanges, withPnlCleanup, withoutDeadLinks } from '@/lib/profitLoss/pnlReview';
+import { planPnlReview, withNeeds, withPnlCardCleanup, withPnlChanges, withPnlCleanup, withoutDeadLinks } from '@/lib/profitLoss/pnlReview';
 
 // Header › P&L Check — the suggestions of lib/profitLoss/pnlReview.js, in
 // batches, each with what it is now, what it would be and why. Nothing is
@@ -25,13 +25,16 @@ const KIND = {
   format: ['Format', 'bg-card-hover text-muted'],
   description: ['Description', 'bg-card-hover text-muted'],
   rename: ['Name', 'bg-card-hover text-muted'],
+  card: ['Title Card', 'bg-accent/10 text-foreground'],
+  cardNew: ['New Title Card', 'bg-action-soft text-action'],
+  band: ['Card order', 'bg-card-hover text-muted'],
 };
 const LATER = ' — Save New Version to keep it';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function Item({ item, ticked, needed, onToggle, title }) {
   const [label, tone] = KIND[item.kind] || [item.kind, 'bg-card-hover text-muted'];
-  const mono = ['formula', 'shared', 'mapping'].includes(item.kind);
+  const mono = ['formula', 'shared', 'mapping', 'card', 'cardNew'].includes(item.kind);
   return (
     <li className={`rounded-lg border px-3 py-2 ${ticked ? 'border-action/40 bg-action-soft/30' : 'border-divider bg-background'}`}>
       <label className="flex cursor-pointer items-start gap-2.5">
@@ -177,6 +180,10 @@ export default function PnlReviewModal({ draft, onClose }) {
     draft.setConfig((c) => withPnlCleanup(c, entry.id));
     addToast(`“${entry.name}” deleted${entry.subs.length ? ` with ${plural(entry.subs.length, 'marketplace header')}` : ''}${LATER}`);
   };
+  const removeCard = (entry) => {
+    draft.setConfig((c) => withPnlCardCleanup(c, entry.id));
+    addToast(`Title card “${entry.name}” deleted${LATER}`);
+  };
   const dropDead = (d) => {
     draft.setConfig((c) => withoutDeadLinks(c, d.id));
     addToast(`${plural(d.count, 'link')} to deleted headers removed from “${d.name}”${LATER}`);
@@ -184,7 +191,7 @@ export default function PnlReviewModal({ draft, onClose }) {
 
   const tabs = [
     ['suggest', `Suggestions · ${total}`],
-    ['cleanup', `Clean Up · ${plan.cleanup.remove.length + plan.cleanup.deadLinks.length}`],
+    ['cleanup', `Clean Up · ${plan.cleanup.remove.length + plan.cleanup.deadLinks.length + plan.cleanup.cards.length}`],
     ['notes', `Open questions · ${plan.notes.length}`],
   ];
 
@@ -215,8 +222,8 @@ export default function PnlReviewModal({ draft, onClose }) {
       ) : null}
     >
       <p className="text-[12.5px] text-muted">
-        What to change in your headers so the profit &amp; loss works on Meesho, Flipkart and Myntra (Amazon is left out) — worked out from your headers and
-        each marketplace’s files. Nothing changes until you tick and press Apply, and nothing is saved here: <span className="font-semibold text-foreground">Save New Version</span> keeps it.
+        What to change in your headers and Title Cards so the profit &amp; loss works on Meesho, Flipkart and Myntra (Amazon is left out) — worked out
+        from your headers and each marketplace’s files. Nothing changes until you tick and press Apply, and nothing is saved here: <span className="font-semibold text-foreground">Save New Version</span> keeps it.
       </p>
 
       <div className="flex flex-wrap gap-1.5">
@@ -262,9 +269,10 @@ export default function PnlReviewModal({ draft, onClose }) {
               </button>
             )}
           </div>
-          {!plan.cleanup.remove.length && !plan.cleanup.deadLinks.length && <p className="text-[13px] text-muted">Nothing to clean up.</p>}
+          {!plan.cleanup.remove.length && !plan.cleanup.deadLinks.length && !plan.cleanup.cards.length && <p className="text-[13px] text-muted">Nothing to clean up.</p>}
           <ul className="space-y-1.5">
             {plan.cleanup.remove.map((e) => <CleanupRow key={e.id} entry={e} onDelete={() => remove(e)} />)}
+            {plan.cleanup.cards.map((e) => <CleanupRow key={e.id} entry={{ ...e, name: `Title Card “${e.name}”`, subs: [], mapped: 0 }} onDelete={() => removeCard(e)} />)}
             {plan.cleanup.deadLinks.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider bg-background px-3 py-2">
                 <p className="min-w-0 flex-1 text-[12px] text-muted">
