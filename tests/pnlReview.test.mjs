@@ -233,3 +233,33 @@ test('Title Card values on Meesho rows: % from totals, counts whole', () => {
   assert.equal(card('Net Sales').main.raw, 1200);
   assert.equal(card('Final P&L').main.raw > 0, true);
 });
+
+test('Overview Tabs: General Order Wise and SKU Wise with every Our Header; each marketplace’s Overview gets all its own headers', () => {
+  let config = fixture();
+  const meesho = config.marketplaces.find((m) => m.name === 'Meesho');
+  config = { ...config, overviewTabs: [...config.overviewTabs, { ...makeOverviewTab('Meesho', 5), hierarchyHeaderIds: ['hdr_order_id'], fixedHeaderId: 'hdr_order_id', headerIds: [] }] };
+  const plan = planPnlReview(config);
+  assert.ok(plan.items.has('overview:General Order Wise') && plan.items.has('overview:General SKU Wise') && plan.items.has('overviewCols:Meesho'));
+  const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(plan).map((i) => i.id)));
+  assert.deepEqual(validateGlobalConfig(all).errors, []);
+  const byId = new Map(all.headers.map((h) => [h.id, h]));
+  const ov = (n) => all.overviewTabs.find((o) => o.name === n);
+  const names = (ids) => ids.map((id) => byId.get(id)?.name);
+  assert.deepEqual(names(ov('General Order Wise').hierarchyHeaderIds), ['Order-Id', 'Transaction-Id']);
+  assert.deepEqual(names(ov('General SKU Wise').hierarchyHeaderIds), ['SKU ID', 'Order-Id', 'Transaction-Id']);
+  const cols = names(ov('General Order Wise').headerIds);
+  assert.equal(cols[0], 'Account Name'); // P&L order: who / what first
+  assert.ok(cols.includes('Sold Product Cost') && cols.includes('Final P&L')); // made in the same Apply
+  assert.ok(!cols.includes('Satyam') && !cols.includes('1')); // Clean Up's list stays out
+  assert.ok(!cols.includes('Order-Id')); // a level is not a column too
+  assert.ok(!cols.some((n) => /_/.test(n) && n.startsWith('Meesho')), 'no marketplace header in a general Overview');
+  const mCols = names(ov('Meesho').headerIds);
+  assert.ok(mCols.length && mCols.every((n) => n.startsWith('Meesho_')));
+  assert.ok(mCols.includes('Meesho_Final P&L') && mCols.includes('Meesho_Sold Product Cost'));
+  assert.ok(!mCols.includes('Meesho_Satyam'));
+  assert.equal(all.overviewTabs.filter((o) => o.name === 'General SKU Wise').length, 1);
+  assert.deepEqual(items(planPnlReview(all)).map((i) => i.id), []); // nothing left
+  // the marketplace's own Overview only got its own: no other marketplace's
+  assert.ok(!mCols.some((n) => n.startsWith('Flipkart_')));
+  assert.ok(meesho);
+});

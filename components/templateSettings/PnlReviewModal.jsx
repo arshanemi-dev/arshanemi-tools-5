@@ -28,6 +28,8 @@ const KIND = {
   card: ['Title Card', 'bg-accent/10 text-foreground'],
   cardNew: ['New Title Card', 'bg-action-soft text-action'],
   band: ['Card order', 'bg-card-hover text-muted'],
+  overview: ['New Overview Tab', 'bg-action-soft text-action'],
+  overviewCols: ['Overview columns', 'bg-card-hover text-muted'],
 };
 const LATER = ' — Save New Version to keep it';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
