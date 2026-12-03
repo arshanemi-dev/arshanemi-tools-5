@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, BrushCleaning, Columns3, Download, Link2, Loader2, Pencil, Plus, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
+import { BookOpen, Columns3, Download, Link2, Loader2, Pencil, Plus, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
 import { marketplaceColumns, withAddedMappings, withoutHeaderMappings, withoutMapping } from '@/lib/profitLoss/marketplaceHeaders';
 import { formulaUsages, headerNameProblem, headerUsages, withHeaderUpdate, withoutAutoImported, withoutHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery } from '@/lib/profitLoss/listSort';
@@ -20,9 +20,8 @@ import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, with
 import HeaderImportModal from './HeaderImportModal';
 import HeaderMarketplaceTable from './HeaderMarketplaceTable';
 import AutoSetupModal from './AutoSetupModal';
-import CleanupModal from './CleanupModal';
 import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
-import { linkOf, linkedHeadersOf, subHeaderPlan, withOurHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { linkOf, linkedHeadersOf, withOurHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
 // Header — Our Headers (the global config's own headers) and their mapping
 // onto every marketplace's saved sheet headers:
@@ -153,9 +152,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     return next;
   });
   const [pane, setPane] = useSectionView('header'); // Current | New
-  // Headers named after a marketplace that can't be sub headers yet (their
-  // Our Header is a Formula…) — listed in the New view with why.
-  const subSkipped = useMemo(() => (pane === 'new' ? subHeaderPlan(config).skipped : []), [pane, config]);
   // Headers linked by name as this version opened ("&MS Cancelled" →
   // "Meesho_Cancelled") — listed above the table until dismissed.
   const [autoSeen, setAutoSeen] = useState(null);
@@ -164,8 +160,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   const showAuto = !!draft.autoLinked && autoSeen !== draft.autoLinked;
   const [importDiff, setImportDiff] = useState(null); // the uploaded Our Headers Sheet's changes, under review
   const [autoOpen, setAutoOpen] = useState(false); // Auto Setup (AutoSetupModal — lib/profitLoss/autoSetup.js)
-  const [cleanOpen, setCleanOpen] = useState(false); // Clean Up (CleanupModal — lib/profitLoss/headerCleanup.js)
-  const popupOpen = !!modal || !!deleteId || !!importDiff || autoOpen || cleanOpen;
+  const popupOpen = !!modal || !!deleteId || !!importDiff || autoOpen;
   const [full, setFull] = useFullPage('section-header', popupOpen); // Full Page — SectionViewControls.jsx
 
   const isMappedHeader = (h) => (h.fromHeaders || []).length > 0 || mappedIds.has(h.id);
@@ -411,14 +406,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
             >
               <Wand2 size={14} /> Auto Setup
             </button>
-            <button
-              type="button"
-              onClick={() => setCleanOpen(true)}
-              title="Delete the Our Headers with _ or - in their name that no formula uses and nothing shows — you tick which first"
-              className="inline-flex items-center gap-1.5 rounded-full border border-neg/40 px-3 py-1.5 text-[13px] font-semibold text-neg hover:bg-neg/10"
-            >
-              <BrushCleaning size={14} /> Clean Up
-            </button>
             <SectionViewTabs value={pane} onChange={setPane} />
             <FullPageButton full={full} onToggle={() => setFull((v) => !v)} />
           </div>
@@ -441,23 +428,14 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
 
       {pane === 'new' ? (
         <div className={`space-y-3 rounded-xl border border-divider bg-background py-4 ${full ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
-          <div className="space-y-2">
-            {headerGroups && (
-              <HeaderGroupsRow
-                g={headerGroups}
-                headers={headers}
-                selectedIds={onGroups.map((g) => g.id)}
-                onToggle={toggleGroup}
-                onAll={setAllGroups}
-              />
-            )}
-            <MarketplaceFilterRow
-              items={marketplaceItems}
-              selectedIds={shownMarketplaceIds}
-              onToggle={toggleMarketplace}
-              onAll={setAllMarketplaces}
-            />
-          </div>
+          {/* No Categories here — the New view lists every Our Header (the
+              Current view keeps its Categories row and columns) */}
+          <MarketplaceFilterRow
+            items={marketplaceItems}
+            selectedIds={shownMarketplaceIds}
+            onToggle={toggleMarketplace}
+            onAll={setAllMarketplaces}
+          />
           <ListSearchSort
             className="px-4"
             query={query}
@@ -471,16 +449,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
               {marketplaces === null ? 'Loading marketplaces…' : 'No marketplaces yet — add one under Market Place to give each Our Header its marketplace rows.'}
             </p>
           )}
-          {subSkipped.length > 0 && (
-            <details className="mx-4 rounded-lg border border-neg/30 bg-neg/5 px-3 py-2 text-[12px]">
-              <summary className="cursor-pointer font-semibold text-foreground">
-                {subSkipped.length} header{subSkipped.length === 1 ? '' : 's'} named after a marketplace can&rsquo;t be a sub header yet
-              </summary>
-              <ul className="mt-1 space-y-0.5 text-muted">
-                {subSkipped.map((x) => <li key={x.header.id}><span className="font-medium text-foreground">{x.header.name}</span> — {x.why}</li>)}
-              </ul>
-            </details>
-          )}
           <HeaderMarketplaceTable
             config={config}
             setConfig={setConfig}
@@ -488,10 +456,9 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
             shownMarketplaceIds={shownMarketplaceIds}
             query={query}
             sort={sort}
-            groupFilter={groupFilter}
-            groupTag={groupTag}
             isHiddenOf={groupsReady ? headerGroups.isHidden : () => false}
             onDelete={setDeleteId}
+            onEdit={(id) => setModal({ mode: 'edit', id })}
             activeId={activeId}
             full={full}
           />
@@ -679,7 +646,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
       )}
 
       {autoOpen && <AutoSetupModal draft={draft} onClose={() => setAutoOpen(false)} />}
-      {cleanOpen && <CleanupModal draft={draft} onClose={() => setCleanOpen(false)} />}
 
       {importDiff && (
         <HeaderImportModal

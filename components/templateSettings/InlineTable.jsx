@@ -7,11 +7,13 @@ import { useToast } from '@/components/admin/Toast';
 import ColumnFilterButton from '@/components/dashboard/ColumnFilterButton';
 import { columnOptions } from '@/lib/profitLoss/columnFilter';
 import { LEAD, cellTextOf, leadTextOf, visibleGroups } from '@/lib/profitLoss/tableView';
+import { joinFormulaText, splitFormulaText } from '@/lib/profitLoss/formulaNote';
+import { describeFormula } from '@/lib/profitLoss/formulaDescribe';
 import { AGGREGATE_BUILTIN_NAMES, capWords, refsIn, wordCount } from '@/data/templateSchema';
 import FormulaEditor from './FormulaEditor';
 
 // The "New" view's table — one table shape for Header, Title Card and Graph,
-// every row edited in place: click a cell (or ✎) and the row turns into
+// every row edited in place: double-click a cell (or ✎) and the row turns into
 // input boxes; Save ✓ (Enter — Ctrl+Enter in a text box) keeps it, Cancel ×
 // (Esc) drops it. One row is edited at a time: starting another one saves
 // this one first. Nothing here saves to the server — like the rest of
@@ -49,7 +51,9 @@ const TONES = {
   ghost: '',
 };
 
-export default function InlineTable({ columns, groups, lead = null, idLabel = 'Id', empty = 'Nothing here yet.', full = false, selectedKey = null, actionsLabel = 'Edit / Delete / Save' }) {
+// `idWidth` (rem) / `idMono` — an Id column wide enough for a real id
+// (hdr_nwnCj4cV) in a fixed-width font, selectable to copy.
+export default function InlineTable({ columns, groups, lead = null, idLabel = 'Id', idWidth = 3.5, idMono = false, empty = 'Nothing here yet.', full = false, selectedKey = null, actionsLabel = 'Edit / Delete / Save' }) {
   const { addToast } = useToast();
   const [edit, setEdit] = useState(null); // { key, values, focus }
   const [filters, setFilters] = useState({}); // { [colKey | LEAD]: { values: [text…] } | null }
@@ -111,13 +115,15 @@ export default function InlineTable({ columns, groups, lead = null, idLabel = 'I
     const tag = e.target.tagName;
     if (e.key === 'Enter' && tag !== 'SELECT' && tag !== 'BUTTON' && (tag === 'INPUT' || e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
   };
-  // A click on a cell edits its row — unless it was on something of its own.
-  const onCellClick = (row, colKey) => (e) => {
+  // A double-click on a cell edits its row — unless it was on something of
+  // its own. A single click does nothing: the cells read as plain text, to
+  // select and copy.
+  const onCellDoubleClick = (row, colKey) => (e) => {
     if (e.target.closest('button, a, input, select, textarea, label, [role="dialog"]')) return;
     start(row, colKey);
   };
 
-  const width = `${(lead ? parseFloat(lead.width || 12) : 0) + 3.5 + columns.reduce((n, c) => n + parseFloat(c.width || 14), 0) + 8}rem`;
+  const width = `${(lead ? parseFloat(lead.width || 12) : 0) + idWidth + columns.reduce((n, c) => n + parseFloat(c.width || 14), 0) + 8}rem`;
   const th = 'border border-divider bg-background px-2 py-1.5 text-[12px] font-semibold text-muted';
 
   const leadGroups = shown.filter((g) => !g.rows.every((r) => r.pinned));
@@ -136,7 +142,7 @@ export default function InlineTable({ columns, groups, lead = null, idLabel = 'I
       <table className="table-fixed border-collapse text-left text-[12.5px]" style={{ width, minWidth: '100%' }}>
         <colgroup>
           {lead && <col style={{ width: `${parseFloat(lead.width || 12)}rem` }} />}
-          <col style={{ width: '3.5rem' }} />
+          <col style={{ width: `${idWidth}rem` }} />
           {columns.map((c) => <col key={c.key} style={{ width: `${parseFloat(c.width || 14)}rem` }} />)}
           <col style={{ width: '8rem' }} />
         </colgroup>
@@ -178,12 +184,13 @@ export default function InlineTable({ columns, groups, lead = null, idLabel = 'I
                     {g.lead}
                   </td>
                 )}
-                <td className="border border-divider px-2 py-1.5 align-top text-[11.5px] tabular-nums text-subtle" title={row.idTitle}>{row.num}</td>
+                <td className={`border border-divider px-2 py-1.5 align-top text-subtle ${idMono ? 'select-all break-all font-mono text-[10.5px]' : 'text-[11.5px] tabular-nums'}`} title={row.idTitle}>{row.num}</td>
                 {columns.map((c) => (
                   <td
                     key={c.key}
-                    onClick={onCellClick(row, c.key)}
-                    className={`border border-divider px-2 py-1.5 align-top ${row.onSave && !editing ? 'cursor-text' : ''}`}
+                    onDoubleClick={onCellDoubleClick(row, c.key)}
+                    title={row.onSave && !editing ? 'Double-click to edit' : undefined}
+                    className="border border-divider px-2 py-1.5 align-top"
                   >
                     {row.render(c.key, { ...ctx, focus: ctx.focus === c.key })}
                   </td>
@@ -326,6 +333,68 @@ function Problems({ list }) {
     <span className="mt-0.5 flex items-start gap-1 text-[11px] leading-snug text-neg">
       <AlertTriangle size={11} className="mt-px shrink-0" /> {list.join(' · ')}
     </span>
+  );
+}
+
+// A formula and its note, as one piece of text (lib/profitLoss/formulaNote.js).
+// Read-only: two paragraphs — the // note, then the formula (or, with no
+// formula, `fallback` — what the header does instead). With no note of the
+// admin's own, the formula's short line in words stands in for it, in grey
+// (lib/profitLoss/formulaDescribe.js — `prefix` = the row's "Meesho_", left
+// off the names): every formula always says what it does.
+export function FormulaNoteText({ note = '', formula = '', fallback = null, names = [], ownName = '', prefix = '' }) {
+  const auto = !String(note).trim() && String(formula).trim() ? describeFormula(formula, { prefix }) : '';
+  return (
+    <span className="flex flex-col gap-0.5">
+      {String(note).trim() && <span className="whitespace-pre-wrap break-words font-mono text-[11.5px] italic text-action">{`// ${note}`}</span>}
+      {auto && <span title="Written from the formula — double-click and add a // line to use your own" className="whitespace-pre-wrap break-words font-mono text-[11.5px] italic text-subtle">{`// ${auto}`}</span>}
+      {String(formula).trim() ? <FormulaText formula={formula} names={names} ownName={ownName} /> : fallback}
+    </span>
+  );
+}
+
+// Editing it: one box — line 1 the // note, then the formula — with ⤢ for
+// the formula builder. `noteOnly` = a header that has no formula (a Number
+// reading its columns): just the note.
+export function FormulaNoteCell({ value, onChange, autoFocus = false, names = [], listNames = names, dateNames = [], ownName = '', title = 'Formula', noteOnly = false, prefix = '' }) {
+  const [open, setOpen] = useState(false);
+  const { note, formula } = splitFormulaText(value);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-start gap-1">
+        <textarea
+          autoFocus={autoFocus}
+          value={value ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+          rows={noteOnly ? 1 : 3}
+          spellCheck={false}
+          aria-label={title}
+          placeholder={noteOnly ? '// What it shows and where from — a note for you' : '// What it works out, and how — a note for you\nCOUNT([Status], "Cancelled")'}
+          className={`${inputCls} resize-y font-mono text-[12px] leading-relaxed`}
+        />
+        {!noteOnly && (
+          <button type="button" onClick={() => setOpen(true)} title="Open the formula builder" aria-label="Open the formula builder" className="shrink-0 rounded-md border border-divider p-1 text-subtle hover:bg-card-hover hover:text-foreground">
+            <Maximize2 size={12} />
+          </button>
+        )}
+      </div>
+      {!noteOnly && <Problems list={formulaProblems(formula, names, ownName)} />}
+      <span className="text-[10px] text-subtle">{noteOnly ? 'A // note for you — it has no formula' : 'Line 1: // a note for you · then the formula'} · Ctrl+Enter saves</span>
+      {!noteOnly && !note && formula && (
+        <span className="font-mono text-[10.5px] italic text-subtle" title="Shown above the formula while it has no // note of yours">{`Auto: // ${describeFormula(formula, { prefix })}`}</span>
+      )}
+      {open && (
+        <FormulaPopup
+          title={title}
+          value={formula}
+          names={names}
+          listNames={listNames}
+          dateNames={dateNames}
+          onClose={() => setOpen(false)}
+          onDone={(text) => { onChange(joinFormulaText(note, text)); setOpen(false); }}
+        />
+      )}
+    </div>
   );
 }
 

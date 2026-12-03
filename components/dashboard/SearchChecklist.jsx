@@ -80,8 +80,10 @@ export function ListSearchBox({ value, onChange, onEnter, placeholder = 'Search�
 // (a wider panel — two on a narrow screen) so long lists show more at once.
 // Only the first 400 options are drawn (search narrows a longer list) —
 // `showAll` draws every one, for lists that never get huge (Template
-// Settings' headers).
-export default function SearchChecklist({ label = 'options', options = [], initial = [], onSubmit, onClose, okLabel = 'OK', header = null, footer = null, placeholder = 'Search…', emptyText = 'Nothing to pick.', sortable = true, canSubmit = true, allowEmpty = false, narrowOnSearch = true, columns = 1, showAll = false }) {
+// Settings' headers). `fill` = take the whole box it sits in (a full-screen
+// picker — Template Settings' Reads from): full width, the list as tall as
+// the room left, up to four columns on a wide screen.
+export default function SearchChecklist({ label = 'options', options = [], initial = [], onSubmit, onClose, okLabel = 'OK', header = null, footer = null, placeholder = 'Search…', emptyText = 'Nothing to pick.', sortable = true, canSubmit = true, allowEmpty = false, narrowOnSearch = true, columns = 1, showAll = false, fill = false }) {
   const multi = columns > 1;
   const [q, setQ] = useState('');
   const [sort, setSort] = useState(null);
@@ -117,15 +119,15 @@ export default function SearchChecklist({ label = 'options', options = [], initi
   const box = 'shrink-0 accent-[var(--color-action)]';
 
   return (
-    <div className={`flex ${multi ? 'w-[min(42rem,calc(100vw-2rem))]' : 'w-64'} flex-col gap-2 p-1 text-left font-normal whitespace-normal text-foreground`}>
+    <div className={`flex ${fill ? 'h-full min-h-0 w-full' : multi ? 'w-[min(42rem,calc(100vw-2rem))]' : 'w-64'} flex-col gap-2 p-1 text-left font-normal whitespace-normal text-foreground`}>
       {typeof header === 'function' ? header(submit) : header}
       <ListSearchBox value={q} onChange={setQ} onEnter={submit} placeholder={placeholder} label={`Search ${label}`} sort={sort} onSort={sortable ? setSort : undefined} />
 
-      <div className={`${multi ? 'max-h-72' : 'max-h-56'} overflow-y-auto rounded-lg border border-divider p-1`}>
+      <div className={`${fill ? 'min-h-0 flex-1' : multi ? 'max-h-72' : 'max-h-56'} overflow-y-auto rounded-lg border border-divider p-1`}>
         {visible.length === 0 ? (
           <p className="px-2 py-3 text-center text-[12.5px] text-subtle">{options.length ? 'Nothing matches.' : emptyText}</p>
         ) : (
-          <div className={multi ? 'grid grid-cols-1 gap-x-1 sm:grid-cols-2 md:grid-cols-3' : ''}>
+          <div className={fill ? 'grid grid-cols-1 gap-x-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4' : multi ? 'grid grid-cols-1 gap-x-1 sm:grid-cols-2 md:grid-cols-3' : ''}>
             <label className={`${row} font-medium ${multi ? 'col-span-full border-b border-divider' : ''}`}>
               <input type="checkbox" checked={allTicked} onChange={toggleAll} className={box} />
               {searching ? '(Select All Search Results)' : '(Select All)'}

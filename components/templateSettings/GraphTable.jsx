@@ -209,7 +209,7 @@ export default function GraphTable({ draft, activeId = null, onActiveId = () => 
           <Plus size={14} /> Add New Graph
         </button>
         <ListSearchSort className="min-w-0 flex-1" query={query} onQuery={setQuery} sort={sort} onSort={setSort} placeholder="Search graphs…" shown={listed.length} total={graphs.length} />
-        <span className="text-[12px] text-subtle">click any cell to edit its row</span>
+        <span className="text-[12px] text-subtle">double-click a cell to edit its row</span>
       </div>
       <InlineTable
         columns={COLUMNS}

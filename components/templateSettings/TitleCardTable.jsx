@@ -8,7 +8,7 @@ import { AGGREGATE_BUILTIN_NAMES, FORMATS, HEADER_DESCRIPTION_MAX_WORDS, capWord
 import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
 import { itemUsages, withoutTitleCard } from '@/lib/profitLoss/sectionItems';
-import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaText, Muted, Tag } from './InlineTable';
+import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaNoteText, Muted, Tag } from './InlineTable';
 
 // Title Card › New — every title card in one table, edited in place:
 //   Id | Title Card Name | Formula · Main Value | Formula · Sub Value | Hover Description | Details | Edit / Delete / Save
@@ -63,7 +63,7 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
     }
     if (!String(text).trim()) return <Muted>—</Muted>;
     return type === 'formula'
-      ? <FormulaText formula={text} names={names} />
+      ? <FormulaNoteText formula={text} names={names} /> // with its short line in words above it
       : <span className="flex flex-wrap items-center gap-1"><span className="text-foreground">{text}</span><Tag>{TYPE_LABEL[type] || type}</Tag></span>;
   };
 
@@ -184,7 +184,7 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
         >
           <Plus size={14} /> Add New Title Card
         </button>
-        <span className="ml-auto text-[12px] text-subtle">{listed.length} of {cards.length} · click any cell to edit its row</span>
+        <span className="ml-auto text-[12px] text-subtle">{listed.length} of {cards.length} · double-click a cell to edit its row</span>
       </div>
       <InlineTable
         columns={COLUMNS}
