@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Columns3, Download, Link2, Loader2, Pencil, Plus, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
+import { BookOpen, Columns3, Download, Link2, Loader2, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { marketplaceColumns, withAddedMappings, withoutHeaderMappings, withoutMapping } from '@/lib/profitLoss/marketplaceHeaders';
 import { formulaUsages, headerNameProblem, headerUsages, withHeaderUpdate, withoutAutoImported, withoutHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery } from '@/lib/profitLoss/listSort';
@@ -19,8 +19,6 @@ import { downloadCategoriesWorkbook } from '@/lib/sheet/mappingWorkbook';
 import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, withAcceptedSheetChanges } from '@/lib/sheet/ourHeadersSheet';
 import HeaderImportModal from './HeaderImportModal';
 import HeaderMarketplaceTable from './HeaderMarketplaceTable';
-import AutoSetupModal from './AutoSetupModal';
-import PnlReviewModal from './PnlReviewModal';
 import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
 import { linkOf, linkedHeadersOf, withOurHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
@@ -160,9 +158,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   const autoMade = draft.autoLinked?.made || 0;
   const showAuto = !!draft.autoLinked && autoSeen !== draft.autoLinked;
   const [importDiff, setImportDiff] = useState(null); // the uploaded Our Headers Sheet's changes, under review
-  const [autoOpen, setAutoOpen] = useState(false); // Auto Setup (AutoSetupModal — lib/profitLoss/autoSetup.js)
-  const [pnlOpen, setPnlOpen] = useState(false); // P&L Check (PnlReviewModal — lib/profitLoss/pnlReview.js)
-  const popupOpen = !!modal || !!deleteId || !!importDiff || autoOpen;
+  const popupOpen = !!modal || !!deleteId || !!importDiff;
   const [full, setFull] = useFullPage('section-header', popupOpen); // Full Page — SectionViewControls.jsx
 
   const isMappedHeader = (h) => (h.fromHeaders || []).length > 0 || mappedIds.has(h.id);
@@ -403,24 +399,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
         title="Header"
         right={(
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAutoOpen(true)}
-              disabled={marketplaces === null || !mpCount}
-              title="Map every marketplace's sheet columns to your headers and write each marketplace's formulas (status counts, P&L) — you see the list first, then it saves a new version"
-              className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-hover disabled:opacity-40"
-            >
-              <Wand2 size={14} /> Auto Setup
-            </button>
-            <button
-              type="button"
-              onClick={() => setPnlOpen(true)}
-              disabled={marketplaces === null || !mpCount}
-              title="Check your headers for the profit & loss on Meesho, Flipkart and Myntra: suggested formulas, columns, new headers, formats and descriptions to tick, plus headers to clean up — nothing changes until you tick and Apply"
-              className="inline-flex items-center gap-1.5 rounded-full border border-accent/50 px-3 py-1.5 text-[13px] font-semibold text-foreground hover:bg-accent/10 disabled:opacity-40"
-            >
-              <Sparkles size={14} /> P&amp;L Check
-            </button>
             <SectionViewTabs value={pane} onChange={setPane} />
             <FullPageButton full={full} onToggle={() => setFull((v) => !v)} />
           </div>
@@ -660,9 +638,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
       {infoOpen && (
         <HeaderFormulaInfoModal open headers={headers} groupOf={groupOfHeader} onClose={() => setInfoOpen(false)} />
       )}
-
-      {autoOpen && <AutoSetupModal draft={draft} onClose={() => setAutoOpen(false)} />}
-      {pnlOpen && <PnlReviewModal draft={draft} onClose={() => setPnlOpen(false)} />}
 
       {importDiff && (
         <HeaderImportModal

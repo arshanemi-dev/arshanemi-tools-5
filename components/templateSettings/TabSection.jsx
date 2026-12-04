@@ -7,7 +7,6 @@ import { headerPickerOptions } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_TAB_ICON } from '@/components/dashboard/tabIcons';
 import HeaderPickerStrip from './HeaderPickerStrip';
 import SectionHead from './SectionHead';
-import PnlCheckButton from './PnlCheckButton';
 import Field from './Field';
 import NameField from './NameField';
 import IconPicker from './IconPicker';
@@ -50,12 +49,9 @@ export default function TabSection({ draft, activeId: activeIdProp, onActiveId }
         title="Tab"
         desc="The dashboard sidebar entries and what each one shows."
         right={(
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={addTab} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
-              <Plus size={12} /> Add Tab
-            </button>
-            <PnlCheckButton draft={draft} />
-          </div>
+          <button type="button" onClick={addTab} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
+            <Plus size={12} /> Add Tab
+          </button>
         )}
       />
       <div className="space-y-4 rounded-xl border border-divider bg-background p-4">

@@ -211,7 +211,7 @@ export default function useGlobalTemplateDraft() {
   // as the next whole number (v94, v95, …), which becomes the selected
   // version. → { ok, created: true, version }. `config` (optional) = save
   // this instead of what is in the editor, and put it in the editor too —
-  // for a change made and saved in one go (Header › Auto Setup).
+  // for a change made and saved in one go.
   const saveNewVersion = useCallback(async ({ note = '', config: given = null } = {}) => {
     if (!templateId) return { ok: false, error: 'Global Settings not loaded yet' };
     const toSave = given ? withMarketplaceHeaderLinks(given) : config;

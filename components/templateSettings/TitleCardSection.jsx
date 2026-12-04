@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus, Sparkles } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { AGGREGATE_BUILTIN_NAMES, makeTitleCard } from '@/data/templateSchema';
 import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_LIST_SORT, matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
@@ -13,7 +13,6 @@ import NameField from './NameField';
 import ListSearchSort from './ListSearchSort';
 import ColorField from './ColorField';
 import TitleCardTable from './TitleCardTable';
-import PnlReviewModal from './PnlReviewModal';
 import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
 
 const FORMATS = ['money', 'int', 'pct', 'text'];
@@ -72,7 +71,6 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
   const listed = sortItems(cards, sort).filter((c) => matchesQuery(c.name, query));
   const [pane, setPane] = useSectionView('titleCard'); // Current | New
   const [full, setFull] = useFullPage('section-title-card');
-  const [pnlOpen, setPnlOpen] = useState(false); // P&L Check — the Title Cards the P&L needs (and the headers they read)
 
   // The Header List offers Our Headers only; the preview still resolves every
   // header so an older formula referencing a sheet header keeps previewing.
@@ -100,20 +98,11 @@ export default function TitleCardSection({ draft, activeId: activeIdProp, onActi
                 <Plus size={12} /> Add Title Card
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setPnlOpen(true)}
-              title="Title Cards for the profit & loss: formulas for the ones you have, the new ones it needs, their order in the Overviews — and the headers they read. Nothing changes until you tick and Apply (or Apply all)."
-              className="inline-flex items-center gap-1.5 rounded-full border border-accent/50 px-3 py-1 text-[12px] font-semibold text-foreground hover:bg-accent/10"
-            >
-              <Sparkles size={13} /> P&amp;L Check
-            </button>
             <SectionViewTabs value={pane} onChange={setPane} />
             <FullPageButton full={full} onToggle={() => setFull((v) => !v)} />
           </div>
         )}
       />
-      {pnlOpen && <PnlReviewModal draft={draft} onClose={() => setPnlOpen(false)} />}
       {pane === 'new' ? (
         <div className={`space-y-3 rounded-xl border border-divider bg-background p-4 ${full ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
           <ListSearchSort query={query} onQuery={setQuery} sort={sort} onSort={setSort} placeholder="Search title cards…" shown={listed.length} total={cards.length} />

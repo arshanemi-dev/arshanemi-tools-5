@@ -10,7 +10,6 @@ import IconPicker from './IconPicker';
 import HierarchyLevelsEditor from './HierarchyLevelsEditor';
 import HeaderPickerStrip from './HeaderPickerStrip';
 import SectionHead from './SectionHead';
-import PnlCheckButton from './PnlCheckButton';
 import Field from './Field';
 import TotalRulesEditor from './TotalRulesEditor';
 import NameField from './NameField';
@@ -63,12 +62,9 @@ export default function OverviewTabSection({ draft, activeId: activeIdProp, onAc
         title="Overview Tab"
         desc="One or more pivots, each nested on its own unique value hierarchy — shown after the tabs in the sidebar."
         right={(
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={addOverview} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
-              <Plus size={12} /> Add Overview Tab
-            </button>
-            <PnlCheckButton draft={draft} />
-          </div>
+          <button type="button" onClick={addOverview} className="inline-flex items-center gap-1 rounded-full border border-dashed border-divider-light px-2.5 py-1 text-[12px] font-medium text-action hover:bg-action-soft">
+            <Plus size={12} /> Add Overview Tab
+          </button>
         )}
       />
       <div className="space-y-3 rounded-xl border border-divider bg-background p-4">
