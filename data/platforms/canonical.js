@@ -61,6 +61,16 @@ export function unquoteValue(value) {
   return value;
 }
 
+// A sheet cell's value as every reader takes it (parseWorkbook.js readSheet,
+// parsePdf.js, adsLedger.js): without wrapping quote marks (unquoteValue) and
+// without spaces around it — Flipkart's Settled Transactions Report writes
+// every Orders NEFT ID with a space after it ("NFT-/XUTR/DEUTH026210A0E5IX ")
+// and its other sheets without, so one payout read as two. Not text → as is.
+export function readCell(value) {
+  const v = unquoteValue(value);
+  return typeof v === 'string' ? v.trim() : v;
+}
+
 // ── SKU ──────────────────────────────────────────────────────────────────────
 // A SKU as the seller knows it. Flipkart's Order Report writes every SKU as
 // """SKU:16872-BLK-4B30""" — wrapped in quote marks with "SKU:" in front —
