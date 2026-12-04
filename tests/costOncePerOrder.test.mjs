@@ -52,3 +52,14 @@ test('a SKU with 6 orders, one of them on 2 rows, has 6 costs — in every table
   const { skuRows } = computeProfitLoss(once, { skuCostMap: { S1: 150 }, ads: { mode: 'percent', value: 0 } });
   assert.equal(skuRows[0].productCost, 900);
 });
+
+test('a cost column worked out by a formula shows its value — no typing box; a GST % box shows the file rate until one is typed', async () => {
+  const { costFieldOf, fileRateOf } = await import('../lib/profitLoss/skuCosts.js');
+  const gstIn = { id: 'g', name: 'Product GST In', type: 'number', fixedKey: 'costGst' };
+  assert.equal(costFieldOf(gstIn), 'costGst'); // typed per SKU
+  assert.equal(costFieldOf({ ...gstIn, infoFormula: '([Product Cost]*[Product GST %])/100' }), null); // ← Meesho_Product GST In's formula
+  assert.equal(costFieldOf({ ...gstIn, type: 'formula', formula: '[Product Cost]*0.05' }), null);
+  assert.equal(fileRateOf('gstPct', { raw: 5 }), 5); // the file's rate, greyed in the box
+  assert.equal(fileRateOf('gstPct', { raw: '' }), null);
+  assert.equal(fileRateOf('cogs', { raw: 900 }), null); // a cost cell is its orders' total — not a unit price
+});

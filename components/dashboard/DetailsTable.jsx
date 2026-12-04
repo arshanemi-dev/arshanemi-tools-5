@@ -13,7 +13,7 @@ import useFillHeight from './useFillHeight';
 import useHeldOrder from './useHeldOrder';
 import { HL_CELL, HL_HEAD, isHighlighted, usePreviewHighlight } from './previewHighlight';
 import { activeFilters, cellNumber, cellPasses, cellText, columnOptions, columnRange, isNumberHeader } from '@/lib/profitLoss/columnFilter';
-import { costCellKey, costFieldOf, inheritedCost, isRealSku, isTextCostField, rowCostKey } from '@/lib/profitLoss/skuCosts';
+import { costCellKey, costFieldOf, fileRateOf, inheritedCost, isRealSku, isTextCostField, rowCostKey } from '@/lib/profitLoss/skuCosts';
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributions } from '@/lib/profitLoss/contribution';
 import { withTotalRefs } from '@/lib/profitLoss/totalRefs';
@@ -243,12 +243,14 @@ export default function DetailsTable({
   // A row with a Size edits that SKU + Size's price (skuCosts.js priceKeys)
   // and shows greyed whatever it falls back to: the size in every account,
   // the account's, then the SKU's.
-  const costInput = (row, field, name) => {
+  // `cell` = the row's own cell for the column — a GST % box with nothing
+  // typed shows the marketplace file's rate in it, greyed (fileRateOf).
+  const costInput = (row, field, name, cell = null) => {
     const own = row.sku ?? row.key; // an every-row table row carries its SKU
     const size = row.size || '';
     const sku = rowCostKey(own, row.company, size);
     const account = rowCostKey(own, row.company) !== own ? ` (${row.company})` : '';
-    const fallback = inheritedCost(skuCosts, sku, own, row.company, size, field);
+    const fallback = inheritedCost(skuCosts, sku, own, row.company, size, field) ?? fileRateOf(field, cell);
     return (
       <CostCell
         value={skuCosts[sku]?.[field]}
@@ -459,7 +461,7 @@ export default function DetailsTable({
                   if (col.costField && isRealSku(r.sku ?? r.key)) {
                     return (
                       <td key={col.key} className={`px-3 py-1.5 whitespace-nowrap ${isHighlighted(hl, 'header', col.id) ? HL_CELL : ''}`}>
-                        {costInput(r, col.costField, col.label)}
+                        {costInput(r, col.costField, col.label, cell)}
                       </td>
                     );
                   }

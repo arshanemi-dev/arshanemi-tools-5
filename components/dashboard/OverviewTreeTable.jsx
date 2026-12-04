@@ -15,7 +15,7 @@ import { levelStyle } from './overviewLevelStyles';
 import { HL_CELL, HL_HEAD, isHighlighted, usePreviewHighlight } from './previewHighlight';
 import { BLANK_VALUE, OVERVIEW_LEVEL_INDENT_PX, TREE_COL, ancestorKeys, filterTree, firstColumnSort, flattenTree, indexPathOf, sortTree } from '@/lib/profitLoss/overviewTree';
 import { activeFilters, cellNumber, cellPasses, cellText, columnOptions, columnRange, isNumberHeader } from '@/lib/profitLoss/columnFilter';
-import { costCellKey, costFieldOf, costKeyParts, inheritedCost, isRealSku, isSkuHeader, isTextCostField, rowCostKey } from '@/lib/profitLoss/skuCosts';
+import { costCellKey, costFieldOf, costKeyParts, fileRateOf, inheritedCost, isRealSku, isSkuHeader, isTextCostField, rowCostKey } from '@/lib/profitLoss/skuCosts';
 import { SIZE_KEY } from '@/lib/profitLoss/rowIdentity';
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributionsTree } from '@/lib/profitLoss/contribution';
@@ -204,14 +204,16 @@ export default function OverviewTreeTable({
       : n.fields?.size || '';
     return { sku, size, account, key: rowCostKey(sku, account, size) };
   };
-  const costInput = (target, field, name) => {
+  // `cell` = the node's own cell — a GST % box with nothing typed shows the
+  // marketplace file's rate in it, greyed (fileRateOf).
+  const costInput = (target, field, name, cell = null) => {
     const { sku, size, account: company, key } = target;
     const accountName = costKeyParts(key).accountName;
     const account = accountName ? ` (${accountName})` : '';
     return (
       <CostCell
         value={skuCosts[key]?.[field]}
-        fallback={inheritedCost(skuCosts, key, sku, company, size, field) ?? null}
+        fallback={inheritedCost(skuCosts, key, sku, company, size, field) ?? fileRateOf(field, cell)}
         onCommit={onCostChange && ((text) => { order.hold(); onCostChange(key, field, text); })}
         dirty={dirtyCells.has(costCellKey(key, field))}
         label={`${name} for ${sku}${size ? ` size ${size}` : ''}${account}`}
@@ -422,7 +424,7 @@ export default function OverviewTreeTable({
                     if (c.costField && canType) {
                       return (
                         <td key={c.key} className={`px-3 py-1.5 whitespace-nowrap ${isHighlighted(hl, 'header', c.id) ? HL_CELL : ''}`}>
-                          {costInput(target, c.costField, c.label)}
+                          {costInput(target, c.costField, c.label, cell)}
                         </td>
                       );
                     }
