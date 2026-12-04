@@ -262,10 +262,10 @@ export default function TemplateBuilder() {
               </p>
             </div>
             <div className="flex gap-2">
-              <button type="button" onClick={openGlobal} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-5 py-2 text-sm font-semibold text-foreground hover:bg-card-hover">
+              <button type="button" onClick={openGlobal} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-5 py-2 text-sm text-foreground hover:bg-card-hover">
                 <Globe size={15} /> Global Settings
               </button>
-              <button type="button" onClick={openAll} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-5 py-2 text-sm font-semibold text-foreground hover:bg-card-hover">
+              <button type="button" onClick={openAll} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-5 py-2 text-sm text-foreground hover:bg-card-hover">
                 <Table size={15} /> All Marketplaces
               </button>
               <button type="button" onClick={addMarketplace} className="inline-flex items-center gap-1.5 rounded-full bg-action px-5 py-2 text-sm font-semibold text-white hover:bg-action-hover">
