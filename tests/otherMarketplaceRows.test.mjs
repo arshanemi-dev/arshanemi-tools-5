@@ -81,6 +81,19 @@ test('a SKU table with both marketplaces\' rows adds up the same in either view'
   }
 });
 
+test('built the dashboard\'s way — the marketplace list passed in, not in the config — it reads the same', () => {
+  // useLiveTemplates takes `marketplaces` out of the global config (it is `templates` there).
+  const { marketplaces: _all, ...appGlobal } = global;
+  const templates = global.marketplaces.map((m) => ({ id: m.id, marketplaceName: m.name, config: { fileSlots: m.fileSlots, marketplace: {} } }));
+  const blankBefore = effectiveConfig(appGlobal, { fileSlots: [msSlot] }, null, MS); // what the dashboard did
+  const now = effectiveConfig(appGlobal, { fileSlots: [msSlot] }, null, MS, templates);
+  const H = (cfg, name) => cfg.headers.find((x) => x.name === name);
+  assert.equal(rowValueReader(blankBefore.headers)(H(blankBefore, 'SKU ID'), fkRow), undefined);
+  assert.equal(rowValueReader(now.headers)(H(now, 'SKU ID'), fkRow), 'S-F');
+  assert.equal(rowValueReader(now.headers)(H(now, 'SKU ID'), oldFk), 'S-F2');
+  assert.equal(rowValueReader(now.headers)(H(now, 'SKU ID'), msRow), 'S-M');
+});
+
 test('a formula written "=sum(…)" shows in the ⓘ without its "s" cut off', () => {
   const f = { ...makeHeader({ name: 'Total', type: 'formula', source: 'manual' }), formula: '=sum([Sale])' };
   assert.equal(headerInfoFormulas([f], null).get(f.id)?.formula, 'sum([Sale])');

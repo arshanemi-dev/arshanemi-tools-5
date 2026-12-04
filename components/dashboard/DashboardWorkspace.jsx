@@ -95,6 +95,23 @@ const RESTORE_CONCURRENCY = 4;
 // follows whichever page (Tab / Overview Tab / Transactions) is open.
 const DOC_TITLE_SUFFIX = ' | Barmeto Profit & Loss';
 
+// The Market Place last picked on this device (localStorage) — null when
+// none, or no storage (a private window, the server).
+const PICKED_MARKETPLACE_KEY = 'pl-picked-marketplace';
+function readPickedMarketplace() {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage.getItem(PICKED_MARKETPLACE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+function rememberPickedMarketplace(id) {
+  try {
+    if (id) window.localStorage.setItem(PICKED_MARKETPLACE_KEY, String(id));
+    else window.localStorage.removeItem(PICKED_MARKETPLACE_KEY);
+  } catch { /* no storage — just not remembered */ }
+}
+
 export default function DashboardWorkspace({ canManageTemplates = false }) {
   const { addToast } = useToast();
   const router = useRouter();
@@ -194,8 +211,14 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const marketplaceIds = useMemo(() => templates.map((t) => t.id), [templates]);
 
   // The marketplace picked in the toolbar; until one is (or once it's gone
-  // from the list) the first one is the active one.
-  const [activeTemplateId, setActiveTemplateId] = useState(null);
+  // from the list) the first one is the active one. Remembered on this
+  // device, so a refresh stays on it — it used to go back to the first one,
+  // and the rows just uploaded to another were then read the first one's way.
+  const [activeTemplateId, setPickedTemplateId] = useState(readPickedMarketplace);
+  const setActiveTemplateId = useCallback((id) => {
+    setPickedTemplateId(id);
+    rememberPickedMarketplace(id);
+  }, []);
 
   const activeMarketplace = useMemo(
     () => myMarketplaces.find((t) => t.id === activeTemplateId) || myMarketplaces[0],
@@ -207,8 +230,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // switch as `isHidden`: a hidden one is worked out, never a column
   // (headerGroups.js).
   const config = useMemo(
-    () => effectiveConfig(globalConfig, activeMarketplace?.config || (activeMarketplace ? {} : null), headerGroups, activeMarketplace?.id ?? null),
-    [globalConfig, activeMarketplace, headerGroups],
+    // Every marketplace too (`templates`): the dashboard shows every
+    // account's rows, and another marketplace's are read the way IT is mapped.
+    () => effectiveConfig(globalConfig, activeMarketplace?.config || (activeMarketplace ? {} : null), headerGroups, activeMarketplace?.id ?? null, templates),
+    [globalConfig, activeMarketplace, headerGroups, templates],
   );
 
   // Every tab the template defines, in template order.
