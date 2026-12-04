@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeEmptyGlobalConfig, makeHeader, makeOverviewTab, makeTitleCard, validateGlobalConfig } from '../data/templateSchema.js';
+import { makeEmptyGlobalConfig, makeHeader, makeOverviewTab, makeTab, makeTitleCard, validateGlobalConfig } from '../data/templateSchema.js';
 import { evaluateFormulaTyped } from '../lib/profitLoss/formula.js';
 import { resolveTemplate } from '../lib/profitLoss/resolveTemplate.js';
 import { effectiveConfig } from '../lib/profitLoss/effectiveConfig.js';
@@ -9,7 +9,7 @@ import { linkedHeadersOf, withMarketplaceHeaderLinks, withOurHeaderAdded } from 
 import { withPaymentTemplates } from '../lib/profitLoss/paymentTemplates.js';
 import { marketplaceConfigOf, withMarketplaceConfig } from '../lib/profitLoss/versionMarketplaces.js';
 import { marketplaceColumns, withAddedMappings } from '../lib/profitLoss/marketplaceHeaders.js';
-import { planPnlReview, withNeeds, withPnlCardCleanup, withPnlChanges, withPnlCleanup, withoutDeadLinks } from '../lib/profitLoss/pnlReview.js';
+import { planPnlReview, withNeeds, withPnlCardCleanup, withPnlChanges, withPnlCleanup, withPnlColumnOff, withoutDeadLinks } from '../lib/profitLoss/pnlReview.js';
 
 // Template Settings › Header › P&L Check (lib/profitLoss/pnlReview.js).
 
@@ -110,7 +110,7 @@ test('ticking a step ticks what it needs: its new header and the columns it read
   // and applying just that one is a valid config
   const one = withMarketplaceHeaderLinks(withPnlChanges(fixture(), ['f:meesho:P&L Before EXP']));
   assert.deepEqual(validateGlobalConfig(one).errors, []);
-  assert.equal(one.headers.find((h) => h.name === 'Meesho_P&L Before EXP').formula, 'SUM([Meesho_Order Wise Settlement])-[Meesho_Sold Product Cost]');
+  assert.equal(one.headers.find((h) => h.name === 'Meesho_P&L Before EXP').formula, 'IF(COUNT([Meesho_Order Wise Settlement]) > 0, SUM([Meesho_Order Wise Settlement])-[Meesho_Sold Product Cost], 1/0)');
 });
 
 test('the suggestions say what each marketplace’s files say', () => {
@@ -119,7 +119,7 @@ test('the suggestions say what each marketplace’s files say', () => {
   assert.match(next('f:meesho:RTO'), /"rto\*"/); // RTO and RTO_COMPLETE
   assert.match(next('f:meesho:Exchange'), /"\*exchange\*"/); // DOOR_STEP_EXCHANGED
   assert.match(next('f:meesho:Net Sales'), /SUM\(\[Meesho_Dispatch Amount\]\)\+SUM\(\[Meesho_Return Amount\]\)/);
-  assert.match(next('f:myntra:Cancelled'), /COUNT\(\[Myntra_Status\], "F"\)/); // F = cancelled, C = delivered
+  assert.match(next('f:myntra:Cancelled'), /COUNTUNIQUE\(\[Order-Id\], \[Myntra_Status\], "F"\)/); // F = cancelled, C = delivered — each order once
   assert.match(next('f:flipkart:RTO'), /"Logistics Return"/);
   assert.match(next('map:meesho:@Status'), /Order File › Sheet1 › Reason for Credit Entry/);
   assert.match(next('map:flipkart:Order-Id'), /order_item_id/);
@@ -194,7 +194,7 @@ test('Title Cards: formulas for the ones you have, the new ones in their band, i
   assert.match(item('card:RTO').next, /^\[RTO\] · int/); // a count is a whole number, not money
   assert.ok(item('cardnew:Net Sales'));
   assert.ok(withNeeds(plan, ['card:Final P&L']).size >= 1);
-  assert.ok(withNeeds(plan, ['band:pnl']).has('cardnew:Net Sales')); // the order ticks the new cards it lists
+  assert.ok(withNeeds(plan, ['tabCards:overviewTabs:Quick P&L']).has('cardnew:Net Sales')); // the order ticks the new cards it lists
 
   const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(plan).map((i) => i.id)));
   assert.deepEqual(validateGlobalConfig(all).errors, []);
@@ -239,7 +239,7 @@ test('Overview Tabs: General Order Wise and SKU Wise with every Our Header; each
   const meesho = config.marketplaces.find((m) => m.name === 'Meesho');
   config = { ...config, overviewTabs: [...config.overviewTabs, { ...makeOverviewTab('Meesho', 5), hierarchyHeaderIds: ['hdr_order_id'], fixedHeaderId: 'hdr_order_id', headerIds: [] }] };
   const plan = planPnlReview(config);
-  assert.ok(plan.items.has('overview:General Order Wise') && plan.items.has('overview:General SKU Wise') && plan.items.has('overviewCols:Meesho'));
+  assert.ok(plan.items.has('overview:General Order Wise') && plan.items.has('overview:General SKU Wise') && plan.items.has('tabCols:overviewTabs:Meesho'));
   const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(plan).map((i) => i.id)));
   assert.deepEqual(validateGlobalConfig(all).errors, []);
   const byId = new Map(all.headers.map((h) => [h.id, h]));
@@ -254,7 +254,9 @@ test('Overview Tabs: General Order Wise and SKU Wise with every Our Header; each
   assert.ok(!cols.includes('Order-Id')); // a level is not a column too
   assert.ok(!cols.some((n) => /_/.test(n) && n.startsWith('Meesho')), 'no marketplace header in a general Overview');
   const mCols = names(ov('Meesho').headerIds);
-  assert.ok(mCols.length && mCols.every((n) => n.startsWith('Meesho_')));
+  const ourNames = new Set(all.headers.filter((h) => !h.name.includes('_')).map((h) => h.name));
+  assert.ok(mCols.length && mCols.every((n) => n.startsWith('Meesho_') || ourNames.has(n))); // its own, and the P&L's Our Headers
+  assert.ok(mCols.includes('Net Sales') && mCols.includes('Final P&L'));
   assert.ok(mCols.includes('Meesho_Final P&L') && mCols.includes('Meesho_Sold Product Cost'));
   assert.ok(!mCols.includes('Meesho_Satyam'));
   assert.equal(all.overviewTabs.filter((o) => o.name === 'General SKU Wise').length, 1);
@@ -262,4 +264,105 @@ test('Overview Tabs: General Order Wise and SKU Wise with every Our Header; each
   // the marketplace's own Overview only got its own: no other marketplace's
   assert.ok(!mCols.some((n) => n.startsWith('Flipkart_')));
   assert.ok(meesho);
+});
+
+test('SUM / COUNT with several conditions, "=" blank, "<>" has a value, "<>A" not A, COUNTUNIQUE once per order', () => {
+  const rows = [
+    { O: 'a', P: 100, D: 300, T: 'X', S: 'Delivered' }, { O: 'a', P: 100, D: 0, T: 'X2', S: '' },
+    { O: 'b', P: 100, D: 250, T: 'X', S: 'Return' }, { O: 'c', P: 100, D: '', T: '', S: 'DELIVERED' }, { O: 'd', P: 50, D: '', T: null, S: 'CANCELLED' },
+  ];
+  const names = ['O', 'P', 'D', 'T', 'S'];
+  const run = (f) => evaluateFormulaTyped(f, {}, names, rows).value;
+  assert.equal(run('COUNT([O])'), 5);
+  assert.equal(run('COUNTUNIQUE([O])'), 4); // a on 2 rows counts once
+  assert.equal(run('SUM([P], [T], "=")'), 150);
+  assert.equal(run('SUM([P], [T], "<>")'), 300);
+  assert.equal(run('SUM([P], [T], "=", [S], "Delivered")'), 100); // both must hold — DELIVERED is Delivered
+  assert.equal(run('SUM([P], [D], "<>0")'), 200); // the sale rows only
+  assert.equal(run('COUNTUNIQUE([O], [S], "Delivered", "Return")'), 3);
+  assert.equal(run('SUM([P], [S], "Delivered", [T], "X", [D], "300")'), 100);
+});
+
+test('on Meesho rows: each order once, cost once on its sale row and only when paid, unpaid in Unsettled, Bank Settlement after ads, GST % averaged', () => {
+  let config = fixture();
+  const ids = config.marketplaces.map((m) => m.id);
+  for (const name of ['Listing Price', 'Unsettled Amount', 'Bank Settlement']) {
+    config = withOurHeaderAdded(config, { ...makeHeader({ name, type: 'number', source: 'manual' }), format: 'money' }, ids).config;
+  }
+  const meesho = config.marketplaces.find((m) => m.name === 'Meesho');
+  const txn = config.headers.find((h) => h.name === 'Transaction-Id');
+  const txnCols = marketplaceColumns(marketplaceConfigOf(meesho)).filter((c) => c.name === 'Transaction ID');
+  config = withMarketplaceHeaderLinks(withMarketplaceConfig(config, meesho.id, (mc) => withAddedMappings(mc, txn.id, txnCols)));
+  const plan = planPnlReview(config);
+  assert.ok(plan.marketplaces.meesho.paid && !plan.marketplaces.myntra.paid); // Meesho's files say which orders are paid
+  const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(plan).map((i) => i.id)));
+  assert.deepEqual(validateGlobalConfig(all).errors, []);
+  const mp = all.marketplaces.find((m) => m.name === 'Meesho');
+  const eff = effectiveConfig(all, marketplaceConfigOf(mp), null, mp.id);
+  const cost = { cogs: 100, otherExpense: 10, costGst: 5 };
+  const pay = (id, status, sale, ret, settle, t = 'T1') => ({
+    orderId: id, sku: 'S1', company: 'Meesho_Test', skuCost: cost,
+    meta: { 'Sub Order No': id, 'Supplier SKU': 'S1', 'Live Order Status': status, 'Total Sale Amount (Incl. Shipping & GST)': sale, 'Total Sale Return Amount (Incl. Shipping & GST)': ret, 'Final Settlement Amount': settle, 'Transaction ID': t, 'Product GST %': 5 },
+  });
+  const unpaid = (id, status, price) => ({ orderId: id, sku: 'S1', company: 'Meesho_Test', skuCost: cost, meta: { 'Sub Order No': id, SKU: 'S1', 'Reason for Credit Entry': status, 'Supplier Discounted Price (Incl GST and Commision)': price } });
+  const rows = [
+    pay('a1', 'Delivered', 400, 0, 300),
+    pay('a1', '', 0, 0, -20, 'T2'), // a later adjustment of a1 — no sale, no status
+    pay('a2', 'Return', 400, -400, -50),
+    unpaid('a3', 'DELIVERED', 289), // delivered, not paid yet
+    unpaid('a4', 'CANCELLED', 289),
+  ];
+  const out = resolveTemplate(eff, { canonicalRows: rows });
+  const a = out.aggregate;
+  assert.equal(a['All Orders'], 4); // a1 is on 2 rows — one order
+  assert.equal(a.Cancelled, 1);
+  assert.equal(a['Customer Return'], 1);
+  assert.equal(a['Unsettled Order'], 1);
+  assert.equal(a['Unsettled Amount'], 289);
+  assert.equal(a['Order Wise Settlement'], 230);
+  assert.equal(a['Sold Product Cost'], 100); // a1 once — not its adjustment row, not the unpaid a3
+  assert.equal(a['Dispatched Office Expense'], 20); // a1 and a2
+  assert.equal(a['P&L Before EXP'], 130);
+  assert.equal(a['Bank Settlement'], 230); // no ads here
+  const gst = eff.headers.find((h) => h.name === 'Product GST %');
+  assert.equal(out.tableRows[0].cells[gst.id].raw, 5); // 5% on every row — not 15%
+});
+
+test('Tabs: each P&L tab gets its headers, Title Cards and Total row; a marketplace column in a shared tab is listed to take off', () => {
+  let config = fixture();
+  const id = (n) => config.headers.find((h) => h.name === n)?.id;
+  config = {
+    ...config,
+    tabs: [{ ...makeTab('Upload File & Cost Sheet'), headerIds: [id('SKU ID')] }],
+    overviewTabs: [
+      ...config.overviewTabs.map((o) => (o.name === 'Quick P&L' ? { ...o, headerIds: [id('Meesho_Final P&L'), id('Dispatch Order')], totals: { [id('Dispatch Order')]: { mode: 'avg' } } } : o)),
+      { ...makeOverviewTab('Banking', 3), hierarchyHeaderIds: [id('Transaction-Id'), id('Order-Id')], fixedHeaderId: id('Transaction-Id'), headerIds: [] },
+    ],
+  };
+  const plan = planPnlReview(config);
+  assert.ok(plan.items.has('tabCols:overviewTabs:Banking') && plan.items.has('tabCards:overviewTabs:Banking'));
+  assert.ok(!plan.items.has('overview:Status Wise')); // not made: the files write a status in different ways
+  const all = withMarketplaceHeaderLinks(withPnlChanges(config, items(plan).map((i) => i.id)));
+  assert.deepEqual(validateGlobalConfig(all).errors, []);
+  const byId = new Map(all.headers.map((h) => [h.id, h]));
+  const ov = (n) => all.overviewTabs.find((o) => o.name === n);
+  const names = (list) => list.map((x) => byId.get(x)?.name);
+  const bank = names(ov('Banking').headerIds);
+  for (const n of ['Order Wise Settlement', 'MP Fees Order Wise', 'TCS In', 'TDS In']) assert.ok(bank.includes(n), n);
+  const quick = ov('Quick P&L');
+  const qCols = names(quick.headerIds);
+  assert.equal(qCols[0], 'Meesho_Final P&L'); // yours stay where they are
+  assert.ok(qCols.indexOf('Net Sales') < qCols.indexOf('Final P&L')); // new ones in P&L order
+  const fpl = all.headers.find((h) => h.name === 'FP&L Per Order (Dispatched)');
+  assert.deepEqual(quick.totals[fpl.id], { mode: 'formula', formula: '[Final P&L]/[Dispatch Order]' }); // a ratio of the totals
+  assert.equal(quick.totals[all.headers.find((h) => h.name === 'Profit Contribution %').id].mode, 'sum');
+  const cards = new Map(all.titleCards.map((c) => [c.id, c.name]));
+  assert.deepEqual(quick.titleCardIds.map((x) => cards.get(x)).slice(0, 2), ['Net Sales', 'Dispatch Amount']);
+  assert.deepEqual(items(planPnlReview(all)).map((i) => i.id), []); // nothing left
+  // Clean Up lists the Meesho column in Quick P&L; taking it off leaves the header
+  const col = planPnlReview(all).cleanup.columns.find((c) => c.name === 'Meesho_Final P&L');
+  assert.equal(col.tabName, 'Quick P&L');
+  const off = withPnlColumnOff(all, col.key, col.tabId, col.id);
+  assert.ok(!off.overviewTabs.find((o) => o.id === col.tabId).headerIds.includes(col.id));
+  assert.ok(off.headers.some((h) => h.id === col.id));
 });

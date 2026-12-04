@@ -1,13 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronRight, HelpCircle, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Columns3, HelpCircle, Sparkles, Trash2 } from 'lucide-react';
 import Modal from '@/components/admin/Modal';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { useToast } from '@/components/admin/Toast';
 import { validateGlobalConfig } from '@/data/templateSchema';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
-import { planPnlReview, withNeeds, withPnlCardCleanup, withPnlChanges, withPnlCleanup, withoutDeadLinks } from '@/lib/profitLoss/pnlReview';
+import { planPnlReview, withNeeds, withPnlCardCleanup, withPnlChanges, withPnlCleanup, withPnlColumnOff, withoutDeadLinks } from '@/lib/profitLoss/pnlReview';
 
 // Header › P&L Check — the suggestions of lib/profitLoss/pnlReview.js, in
 // batches, each with what it is now, what it would be and why. Nothing is
@@ -27,16 +27,17 @@ const KIND = {
   rename: ['Name', 'bg-card-hover text-muted'],
   card: ['Title Card', 'bg-accent/10 text-foreground'],
   cardNew: ['New Title Card', 'bg-action-soft text-action'],
-  band: ['Card order', 'bg-card-hover text-muted'],
   overview: ['New Overview Tab', 'bg-action-soft text-action'],
-  overviewCols: ['Overview columns', 'bg-card-hover text-muted'],
+  tabCols: ['Columns', 'bg-card-hover text-muted'],
+  tabCards: ['Title Cards', 'bg-accent/10 text-foreground'],
+  totals: ['Total row', 'bg-card-hover text-muted'],
 };
 const LATER = ' — Save New Version to keep it';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function Item({ item, ticked, needed, onToggle, title }) {
   const [label, tone] = KIND[item.kind] || [item.kind, 'bg-card-hover text-muted'];
-  const mono = ['formula', 'shared', 'mapping', 'card', 'cardNew'].includes(item.kind);
+  const mono = ['formula', 'shared', 'mapping', 'card', 'cardNew', 'totals'].includes(item.kind);
   return (
     <li className={`rounded-lg border px-3 py-2 ${ticked ? 'border-action/40 bg-action-soft/30' : 'border-divider bg-background'}`}>
       <label className="flex cursor-pointer items-start gap-2.5">
@@ -186,6 +187,17 @@ export default function PnlReviewModal({ draft, onClose }) {
     draft.setConfig((c) => withPnlCardCleanup(c, entry.id));
     addToast(`Title card “${entry.name}” deleted${LATER}`);
   };
+  // A marketplace's own column in a tab for every marketplace — taken off
+  // that tab only (the header stays), one by one or all at once.
+  const columns = plan.cleanup.columns || [];
+  const takeOff = (e) => {
+    draft.setConfig((c) => withPnlColumnOff(c, e.key, e.tabId, e.id));
+    addToast(`“${e.name}” taken off ${e.tabName}${LATER}`);
+  };
+  const takeOffAll = () => {
+    draft.setConfig((c) => columns.reduce((acc, e) => withPnlColumnOff(acc, e.key, e.tabId, e.id), c));
+    addToast(`${plural(columns.length, 'column')} taken off${LATER}`);
+  };
   const dropDead = (d) => {
     draft.setConfig((c) => withoutDeadLinks(c, d.id));
     addToast(`${plural(d.count, 'link')} to deleted headers removed from “${d.name}”${LATER}`);
@@ -193,7 +205,7 @@ export default function PnlReviewModal({ draft, onClose }) {
 
   const tabs = [
     ['suggest', `Suggestions · ${total}`],
-    ['cleanup', `Clean Up · ${plan.cleanup.remove.length + plan.cleanup.deadLinks.length + plan.cleanup.cards.length}`],
+    ['cleanup', `Clean Up · ${plan.cleanup.remove.length + plan.cleanup.deadLinks.length + plan.cleanup.cards.length + columns.length}`],
     ['notes', `Open questions · ${plan.notes.length}`],
   ];
 
@@ -224,7 +236,7 @@ export default function PnlReviewModal({ draft, onClose }) {
       ) : null}
     >
       <p className="text-[12.5px] text-muted">
-        What to change in your headers and Title Cards so the profit &amp; loss works on Meesho, Flipkart and Myntra (Amazon is left out) — worked out
+        What to change in your headers, Title Cards and tabs so the profit &amp; loss works on Meesho, Flipkart and Myntra (Amazon is left out) — worked out
         from your headers and each marketplace’s files. Nothing changes until you tick and press Apply, and nothing is saved here: <span className="font-semibold text-foreground">Save New Version</span> keeps it.
       </p>
 
@@ -271,7 +283,7 @@ export default function PnlReviewModal({ draft, onClose }) {
               </button>
             )}
           </div>
-          {!plan.cleanup.remove.length && !plan.cleanup.deadLinks.length && !plan.cleanup.cards.length && <p className="text-[13px] text-muted">Nothing to clean up.</p>}
+          {!plan.cleanup.remove.length && !plan.cleanup.deadLinks.length && !plan.cleanup.cards.length && !columns.length && <p className="text-[13px] text-muted">Nothing to clean up.</p>}
           <ul className="space-y-1.5">
             {plan.cleanup.remove.map((e) => <CleanupRow key={e.id} entry={e} onDelete={() => remove(e)} />)}
             {plan.cleanup.cards.map((e) => <CleanupRow key={e.id} entry={{ ...e, name: `Title Card “${e.name}”`, subs: [], mapped: 0 }} onDelete={() => removeCard(e)} />)}
@@ -284,6 +296,30 @@ export default function PnlReviewModal({ draft, onClose }) {
               </li>
             ))}
           </ul>
+          {columns.length > 0 && (
+            <div className="space-y-1.5 pt-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="min-w-0 flex-1 text-[12px] text-subtle">
+                  <span className="font-semibold text-foreground">Columns in the wrong tab</span> — a marketplace’s own header in a tab for every marketplace: it is
+                  blank on the others. Taking it off only takes the column off that tab; the header stays.
+                </p>
+                <button type="button" onClick={takeOffAll} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-divider px-3 py-1 text-[12px] font-semibold text-muted hover:bg-card-hover">
+                  <Columns3 size={12} /> Take off all {columns.length}
+                </button>
+              </div>
+              <ul className="space-y-1.5">
+                {columns.map((e) => (
+                  <li key={`${e.tabId}:${e.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider bg-background px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12.5px] font-semibold text-foreground">{e.name} <span className="font-normal text-subtle">· in {e.tabName}</span></p>
+                      <p className="text-[11.5px] leading-snug text-muted">{e.why}</p>
+                    </div>
+                    <button type="button" onClick={() => takeOff(e)} className="rounded-full border border-divider px-2.5 py-1 text-[11.5px] font-medium text-muted hover:bg-card-hover">Take it off</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
