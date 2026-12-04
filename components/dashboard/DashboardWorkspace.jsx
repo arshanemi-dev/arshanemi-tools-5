@@ -23,6 +23,7 @@ import { chargeSummary } from '@/lib/profitLoss/uploadBilling';
 import { nextPaint } from '@/lib/profitLoss/nextPaint';
 import { downloadTab } from '@/lib/profitLoss/exportTemplate';
 import { tabExportView, tabShownHeaders, transactionsExportView } from '@/lib/profitLoss/exportView';
+import { formulaRefs } from '@/lib/profitLoss/formula';
 import { listCompanies, saveCompany, listExtractedRows } from '@/lib/profitLoss/apiClient';
 import { useDashboardSettings } from '@/lib/profitLoss/useDashboardSettings';
 import { useTemplateVersion } from '@/lib/profitLoss/templateVersion';
@@ -608,16 +609,35 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // shows one. A tab showing neither has one row per SKU + Size, its orders
   // added up (resolveTemplate.js rowKeyIds). Held as a string — only a change
   // in those two columns recomputes.
-  const rowKeyKey = useMemo(() => {
+  //
+  // And which headers it works out: the columns it shows (its key column, its
+  // arranged columns, My Details ticks), its own picks and ticks (a column
+  // switched on in edit mode is there at once), and what its Total row
+  // formulas read — resolveTransactionRows `tableHeaderIds` adds what those
+  // read in turn. A normal tab used to work out every header for every row.
+  const tableKey = useMemo(() => {
     const tab = (config.tabs || []).find((t) => t.id === activeTabId);
     if (!tab) return '';
+    const headers = config.headers || [];
+    const ticks = myColumnsFor(tab.id, tab.headerIds || []);
     // (Account Name is always part of a row's identity — rowIdentity.js.)
-    const shown = new Set(tabShownHeaders({ tab, headers: config.headers || [], config, layout, myColumns: myColumnsFor(tab.id, tab.headerIds || []) }).map((h) => h.id));
-    return [
+    const shown = new Set(tabShownHeaders({ tab, headers, config, layout, myColumns: ticks }).map((h) => h.id));
+    const names = headers.map((h) => h.name);
+    const byName = new Map(headers.map((h) => [String(h.name).trim().toLowerCase(), h.id]));
+    const ruleReads = Object.values(tab.totals || {})
+      .flatMap((r) => (r?.mode === 'formula' ? formulaRefs(r.formula, names) : []))
+      .map((n) => byName.get(String(n).trim().toLowerCase()))
+      .filter(Boolean);
+    const rowKeyIds = [
       shown.has(RESERVED_HEADER_IDS.transactionId) && 'txn',
       shown.has(RESERVED_HEADER_IDS.orderId) && 'order',
-    ].filter(Boolean).join(',') || 'none';
+    ].filter(Boolean);
+    return JSON.stringify({
+      rowKeyIds: rowKeyIds.length ? rowKeyIds : ['none'],
+      ids: [...new Set([...shown, ...(tab.headerIds || []), ...(ticks || []), ...ruleReads])].sort(),
+    });
   }, [config, layout, activeTabId, myColumnsFor]);
+  const tableView = useMemo(() => (tableKey ? JSON.parse(tableKey) : null), [tableKey]);
 
   const viewOptions = useMemo(() => ({
     ads: applied.ads,
@@ -626,11 +646,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     platform: applied.platform,
     company: applied.company,
     overviewHeaderIds,
-    rowKeyIds: rowKeyKey ? rowKeyKey.split(',') : [],
+    rowKeyIds: tableView ? tableView.rowKeyIds : [],
+    // The open normal tab's headers — only they are worked out for its rows.
+    tableHeaderIds: tableView ? tableView.ids : null,
     // The Payment sheets' ads spend — the worker shares it onto ad orders
     // (lib/profitLoss/adsLedger.js) before anything is filtered.
     adsLedger,
-  }), [applied, overviewHeaderIds, rowKeyKey, adsLedger]);
+  }), [applied, overviewHeaderIds, tableView, adsLedger]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
@@ -660,12 +682,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // The Transactions table's columns — every header not switched to Hidden.
   const transactionHeaders = useMemo(() => (transactionResolved.headers || []).filter(isShown), [transactionResolved]);
   const calculating = merged.pending || computed.pending;
-  // Hand the next batch of saved rows over once the screen shows the last one.
+  // Hand the saved rows over: the first batch at once (the page is never
+  // empty while the rest downloads), then everything else in ONE go when the
+  // download has finished. Putting each batch on screen as it landed made the
+  // whole dashboard work itself out again for every batch — about twice the
+  // work of doing it once, for a big history.
+  const savedOnScreen = uploads.some((u) => u.slotId === RESTORED_SLOT_ID);
   useEffect(() => {
     // (A failed merge never lets the view run — don't wait on it forever.)
     if (!restoreBuffered || merged.pending || (computed.pending && !merged.error)) return;
+    if (restoreFetching && savedOnScreen) return; // the rest waits for the download to finish
     Promise.resolve().then(flushRestoredRows);
-  }, [restoreBuffered, merged.pending, merged.error, computed.pending, flushRestoredRows]);
+  }, [restoreBuffered, merged.pending, merged.error, computed.pending, flushRestoredRows, restoreFetching, savedOnScreen]);
   // Saved rows on screen so far (for the loading bar).
   const restoredShown = useMemo(() => uploads.find((u) => u.slotId === RESTORED_SLOT_ID)?.rows.length || 0, [uploads]);
   // Saved data streaming in — shown right above the open tab's table header
@@ -690,7 +718,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 : `Fetching data — preparing the first ${fmt(Math.min(RESTORE_PAGE_SIZE, total))} of ${fmt(total)} rows…`}
           </span>
           {total > 0 && restoredShown > 0 && (
-            <span className="text-[12px] opacity-80">· title cards and totals update as rows arrive</span>
+            <span className="text-[12px] opacity-80">· title cards and totals update once every row is in</span>
           )}
           {total > 0 && <span className="ml-auto text-[12px] font-semibold tabular-nums">{pct(restoredShown)}%</span>}
         </div>

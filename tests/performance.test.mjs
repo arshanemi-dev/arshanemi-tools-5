@@ -41,14 +41,11 @@ test('active view keeps hidden formula dependencies and matches full totals, cha
   const expected = resolveTemplate(config, fullOptions);
   for (const activeTabId of ['detail', 'overview']) {
     const { resolved } = await runCalculationTask('view', { config, rows, skuCosts, options, activeTabId });
-    // A normal tab's table: every sheet row on its own, nothing merged; an
-    // Overview tab keeps the per-SKU rows its tree is built from.
-    const expectedRows = activeTabId === 'overview'
-      ? expected.tableRows
-      : resolveTransactionRows(config, { ...fullOptions, everyRow: true }).rows;
-    assert.deepEqual(resolved.tableRows, expectedRows);
-    assert.deepEqual(resolved.aggregate, expected.aggregate);
-    assert.deepEqual(resolved.titleCardValues.profit, expected.titleCardValues.profit);
+    // A normal tab's table: every sheet row on its own, nothing merged. (The
+    // per-SKU table behind the cards isn't shown on either kind of tab, so
+    // only what the Title Cards / Graphs read is worked out for it.)
+    if (activeTabId === 'detail') assert.deepEqual(resolved.tableRows, resolveTransactionRows(config, { ...fullOptions, everyRow: true }).rows);
+    assert.equal(resolved.aggregate['Calculated Profit'], expected.aggregate['Calculated Profit']); // what the card reads
     assert.deepEqual(resolved.graphSeries.chart, expected.graphSeries.chart);
     assert.equal(resolved.graphSeries.other, undefined);
     assert.equal(resolved.overviews.otherOverview, undefined);
@@ -56,6 +53,18 @@ test('active view keeps hidden formula dependencies and matches full totals, cha
     else assert.deepEqual(resolved.overviews, {});
   }
   assert.equal(configForView(config, 'detail').headers, config.headers);
+});
+
+test('a normal tab works out only the headers it shows — the same cells as working out every header', async () => {
+  const shown = ['hdr_sku', 'formula', RESERVED_HEADER_IDS.orderId];
+  const narrowed = await runCalculationTask('view', { config, rows, skuCosts, options: { ...options, tableHeaderIds: shown }, activeTabId: 'detail' });
+  const full = resolveTransactionRows(config, { ...fullOptions, everyRow: true }).rows;
+  assert.equal(narrowed.resolved.tableRows.length, full.length);
+  narrowed.resolved.tableRows.forEach((r, i) => {
+    for (const id of shown) assert.deepEqual(r.cells[id], full[i].cells[id]);
+    assert.ok(r.cells.hdr_settlement, 'what a shown formula reads is worked out too'); // Calculated Profit = [Settlement] - [Product Cost]
+    assert.equal(r.cells.hdr_total_order, undefined); // a header nothing shown reads isn't
+  });
 });
 
 test('transactions skip other outputs and match existing transaction calculations', async () => {
@@ -259,4 +268,35 @@ test('blocked workers fall back to the same engine and dispose cancels pending w
   const pending = client.run('view', input);
   client.dispose();
   await assert.rejects(pending, { name: 'AbortError' });
+});
+
+test('going back to a tab with nothing changed gives its last result at once; any change works it out again', async () => {
+  const input = { config, rows, skuCosts, options, activeTabId: 'overview' };
+  const first = await runCalculationTask('view', input);
+  const again = await runCalculationTask('view', { ...input }); // the same template, rows, costs, filters and tab
+  assert.equal(again, first);
+  const otherTab = await runCalculationTask('view', { ...input, activeTabId: 'detail' });
+  assert.notEqual(otherTab, first);
+  assert.equal(await runCalculationTask('view', { ...input }), first); // still kept after another tab
+  const filtered = await runCalculationTask('view', { ...input, options: { ...options, company: 'Shop_A' } });
+  assert.notEqual(filtered, first); // a filter changed
+  const newRows = await runCalculationTask('view', { ...input, rows: [...rows] });
+  assert.notEqual(newRows, first); // new rows
+  assert.deepEqual(newRows.resolved.titleCardValues, first.resolved.titleCardValues); // …the same numbers
+});
+
+test('formulas that read each other in a loop are still marked, and the rest worked out in order', () => {
+  const loop = [
+    ...DEFAULT_HEADERS, orderIdHeader,
+    { id: 'a', name: 'A', type: 'formula', formula: '[B] + 1', format: 'int' },
+    { id: 'b', name: 'B', type: 'formula', formula: '[A] + 1', format: 'int' },
+    { id: 'c', name: 'C', type: 'formula', formula: '[D] * 2', format: 'int' },
+    { id: 'd', name: 'D', type: 'formula', formula: '[Row Count] + 0', format: 'int' },
+  ];
+  const run = () => resolveTemplate({ ...config, headers: loop, titleCards: [], graphs: [], overviewTabs: [] }, fullOptions).tableRows[0].cells;
+  for (const cells of [run(), run()]) { // the second run replays the kept plan
+    assert.equal(cells.b.raw, '#CYCLE+1'); // B read A while A was waiting on B — the loop shows
+    assert.equal(cells.a.raw, '#CYCLE+1+1');
+    assert.equal(cells.c.raw, cells.d.raw * 2); // C after D, though listed first
+  }
 });
