@@ -9,7 +9,9 @@ import Modal from '@/components/admin/Modal';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { isDuplicateName, makeFileSlot } from '@/data/templateSchema';
 import { makeMarketplace, withMarketplaceAdded, withMarketplaceConfig } from '@/lib/profitLoss/versionMarketplaces';
-import { formulasBySheet, headerIdTable, headerMatches, headerPath, withAllHeaderIds } from '@/lib/profitLoss/headerIds';
+import { formulasBySheet, headerIdTable, headerPath, withAllHeaderIds } from '@/lib/profitLoss/headerIds';
+import { marketplaceTableOptions, marketplaceTableView } from '@/lib/profitLoss/marketplaceTableView';
+import ColumnFilterButton from '@/components/dashboard/ColumnFilterButton';
 import { withPaymentTemplates } from '@/lib/profitLoss/paymentTemplates';
 import SheetHeadersUploader from './SheetHeadersUploader';
 
@@ -319,6 +321,13 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
   const table = useMemo(() => headerIdTable(marketplaces), [marketplaces]);
 
   const [q, setQ] = useState('');
+  // The marketplaces shown (the chips above the table; null = all), each
+  // column's filter + sort (the funnel in its head — like the other tables):
+  // lib/profitLoss/marketplaceTableView.js.
+  const [mpIds, setMpIds] = useState(null);
+  const [filters, setFilters] = useState({}); // { mp | file | formula | header: { values } | null }
+  const [sort, setSort] = useState(null); // { key, dir: 'asc' | 'desc' }
+  const [menuOpen, setMenuOpen] = useState(false); // a funnel menu is open — the table makes room for it
   const [openFiles, setOpenFiles] = useState(() => new Set()); // files showing every header
   const [uploadFor, setUploadFor] = useState(null); // { mpId, slotId }
   const [deletingFile, setDeletingFile] = useState(null); // { mpId, slotId, label, mpName }
@@ -420,17 +429,50 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
     navigator.clipboard?.writeText(text).then(() => addToast(`Copied ${text}`)).catch(() => addToast('Could not copy', 'error'));
   };
 
-  // ── what's shown (search) ─────────────────────────────────────────────────
+  // ── what's shown (marketplaces picked, column filters + sorts, search) ───
   const s = q.trim().toLowerCase();
-  const view = useMemo(() => table.map((m) => {
-    const mpHit = !s || String(m.name).toLowerCase().includes(s);
-    const files = m.files.map((f) => {
-      const fileHit = mpHit || [f.label, f.sourceFileName].some((t) => String(t).toLowerCase().includes(s));
-      const matched = fileHit ? f.headers : f.headers.filter((h) => headerMatches(h, s));
-      return { ...f, matched, hidden: !!s && !fileHit && !matched.length };
-    }).filter((f) => !f.hidden);
-    return { ...m, files, hidden: !!s && !mpHit && !files.length };
-  }).filter((m) => !m.hidden), [table, s]);
+  // (A marketplace deleted while picked drops out of the pick.)
+  const picked = useMemo(() => {
+    if (!mpIds) return null;
+    const ids = new Set(table.filter((m) => mpIds.has(m.id)).map((m) => m.id));
+    return ids.size ? ids : null;
+  }, [mpIds, table]);
+  const view = useMemo(() => marketplaceTableView(table, { mpIds: picked, filters, sort, search: q }), [table, picked, filters, sort, q]);
+  const filterCount = Object.values(filters).filter((x) => x?.values).length;
+  // A header / sheet filter shows every header it keeps — no "Show all" row.
+  const narrowedHeaders = !!(s || filters.header?.values || filters.formula?.values);
+  const shownCount = {
+    mp: view.length,
+    file: view.reduce((n, m) => n + m.files.length, 0),
+    formula: new Set(view.flatMap((m) => m.files.flatMap((f) => f.matched.map((h) => `${f.id}|${h.sheet}`)))).size,
+    header: view.reduce((n, m) => n + m.files.reduce((k, f) => k + f.matched.length, 0), 0),
+  };
+  const togglePick = (id) => setMpIds((prev) => {
+    const next = new Set(prev || []);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next.size ? next : null;
+  });
+  const clearFilters = () => { setFilters({}); setSort(null); setMpIds(null); };
+  // One column head: its name, how many it shows, and its funnel (sort A → Z
+  // / Z → A, then search + tick the values to keep).
+  const head = (key, label, countTitle, extra = null) => (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="text-[10.5px] font-normal normal-case tabular-nums tracking-normal text-subtle" title={countTitle}>· {shownCount[key]}</span>
+      {extra}
+      <ColumnFilterButton
+        label={label}
+        filter={filters[key]}
+        getOptions={() => marketplaceTableOptions(table, key, { mpIds: picked })}
+        onChange={(next) => setFilters((prev) => ({ ...prev, [key]: next }))}
+        onOpenChange={setMenuOpen}
+        size={13}
+        sortDir={sort?.key === key ? sort.dir : null}
+        onSort={(dir) => setSort(dir ? { key, dir } : null)}
+        wide={key === 'header' || key === 'formula'}
+      />
+    </div>
+  );
 
   const totals = useMemo(() => {
     const files = table.flatMap((m) => m.files);
@@ -514,6 +556,49 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
         </div>
       </div>
 
+      {table.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Marketplaces shown">
+          <span className="mr-1 text-[11.5px] font-semibold uppercase tracking-wide text-subtle">Marketplaces</span>
+          <button
+            type="button"
+            onClick={() => setMpIds(null)}
+            aria-pressed={!picked}
+            className={`rounded-full border px-3 py-1 text-[12px] font-medium ${!picked ? 'border-action bg-action text-white' : 'border-divider text-muted hover:bg-card-hover'}`}
+          >
+            All · {table.length}
+          </button>
+          {table.map((m) => {
+            const on = !!picked?.has(m.id);
+            const headers = m.files.reduce((n, f) => n + f.headers.length, 0);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => togglePick(m.id)}
+                aria-pressed={on}
+                title={`${m.name}: ${plural(m.files.length, 'file')} · ${plural(headers, 'header')}`}
+                className={`rounded-full border px-3 py-1 text-[12px] font-medium ${on ? 'border-action bg-action text-white' : 'border-divider text-foreground hover:bg-card-hover'}`}
+              >
+                {m.name} <span className={`tabular-nums ${on ? 'text-white/80' : 'text-subtle'}`}>· {headers}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {(filterCount > 0 || sort || picked) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-link/30 bg-link/5 px-3 py-1.5 text-[12px] text-foreground">
+          <span>
+            Showing {plural(shownCount.mp, 'marketplace')} · {plural(shownCount.file, 'file')} · {plural(shownCount.header, 'header')}
+            {filterCount > 0 && <span className="text-subtle"> — {plural(filterCount, 'column filter')} on</span>}
+            {sort && <span className="text-subtle"> — sorted {sort.dir === 'asc' ? 'A → Z' : 'Z → A'}</span>}
+          </span>
+          <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 rounded-full border border-divider px-2.5 py-0.5 text-[11.5px] font-medium text-muted hover:bg-card-hover">
+            <X size={12} /> Clear all
+          </button>
+        </div>
+      )}
+
       {!table.length ? (
         <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-divider-light bg-background px-6 py-12 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-action-soft text-action"><Store size={22} /></div>
@@ -531,9 +616,12 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
           </div>
         </div>
       ) : !view.length ? (
-        <p className="rounded-lg border border-divider bg-background py-8 text-center text-[13px] text-subtle">Nothing matches “{q}”.</p>
+        <p className="rounded-lg border border-divider bg-background py-8 text-center text-[13px] text-subtle">
+          Nothing matches{q ? ` “${q}”` : ' these filters'}.{' '}
+          <button type="button" onClick={() => { clearFilters(); setQ(''); }} className="font-medium text-action hover:underline">Clear</button>
+        </p>
       ) : (
-        <div className="max-h-[75vh] overflow-auto rounded-xl border border-divider bg-background">
+        <div data-table-scroll className={`max-h-[75vh] overflow-auto rounded-xl border border-divider bg-background ${menuOpen ? 'min-h-[32rem]' : ''}`}>
           <table className="w-full min-w-[1250px] table-fixed border-collapse text-[12.5px]">
             <colgroup>
               <col className="w-[12%]" />
@@ -543,19 +631,19 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
             </colgroup>
             <thead className="sticky top-0 z-10">
               <tr>
-                <th className={th}>Marketplace name</th>
-                <th className={th}>File Name</th>
-                <th className={th}>Formula</th>
-                <th className={th}>Header Id <span className="font-normal normal-case tracking-normal text-subtle">— Marketplace › File › Sheet › Header</span></th>
+                <th className={th}>{head('mp', 'Marketplace name', 'Marketplaces shown')}</th>
+                <th className={th}>{head('file', 'File Name', 'Files shown')}</th>
+                <th className={th}>{head('formula', 'Formula', 'Sheets shown — the funnel picks sheets')}</th>
+                <th className={th}>{head('header', 'Header Id', 'Headers shown — the funnel picks header names', <span className="truncate font-normal normal-case tracking-normal text-subtle">— Marketplace › File › Sheet › Header</span>)}</th>
               </tr>
             </thead>
             <tbody>
               {view.map((m) => {
                 // Each file's rows: its shown headers, plus a "Show all" row.
                 const fileRows = m.files.map((f) => {
-                  const all = !!s || openFiles.has(f.id);
+                  const all = narrowedHeaders || openFiles.has(f.id);
                   const shown = all ? f.matched : f.matched.slice(0, LIMIT);
-                  const toggle = !s && f.matched.length > LIMIT;
+                  const toggle = !narrowedHeaders && f.matched.length > LIMIT;
                   return { f, shown, toggle, count: Math.max(1, shown.length + (toggle ? 1 : 0)) };
                 });
                 const mpSpan = fileRows.reduce((n, x) => n + x.count, 0) || 1;
