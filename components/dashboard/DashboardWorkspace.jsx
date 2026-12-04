@@ -10,6 +10,7 @@ import { downloadSkuCostTemplate } from '@/lib/sheet/skuCostTemplate';
 import { rowOverrideFor } from '@/lib/sheet/rowOverride';
 import { effectiveConfig } from '@/lib/profitLoss/effectiveConfig';
 import { isShown } from '@/lib/profitLoss/headerGroups';
+import { marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
 import { rangeForPreset, todayISO } from '@/lib/profitLoss/dateRanges';
 import { mergeExtractedData, fillFromExtractedData, snapshotConfig } from '@/lib/profitLoss/extractedDataStore';
 import { createCalculationClient } from '@/lib/profitLoss/calculationClient';
@@ -30,7 +31,7 @@ import { applyLayout, emptySection } from '@/lib/profitLoss/layoutSections';
 import { stripSectionOf } from '@/lib/profitLoss/positionDraft';
 import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
-import { costKey, normalizeSkuCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
+import { marketplaceCostSheet, normalizeSkuCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { mergeAdsLedger } from '@/lib/profitLoss/adsLedger';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
 import { readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
@@ -326,7 +327,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // "MarketPlace_Brand" (Company). Unlike the filters above this takes effect
   // immediately, no Apply needed — it has to be live the moment an upload
   // button is clicked. The brand *list* is this user's accounts (below);
-  // which one is currently picked is not saved.
+  // which one is currently picked is not saved. A brand is the user's, not a
+  // marketplace's: switching marketplace keeps it (lib/profitLoss/brands.js).
   const [selectedBrand, setSelectedBrand] = useState(null);
 
   // ── view ────────────────────────────────────────────────────────────────
@@ -374,11 +376,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
 
   // This user's accounts — Marketplace x Brand ("company") — from the
   // market_place_companies table: the one list, the same one Position
-  // Settings › Account Names shows and edits. The Brand picker offers the
-  // active marketplace's brands only; creating one there adds an account
-  // (createBrand). The old preferences.brands list (brands typed before the
-  // table existed, never tied to a marketplace) is no longer read — it kept
-  // showing brands deleted in Account Names, and every marketplace's at once.
+  // Settings › Account Names shows and edits. A brand belongs to the user,
+  // not to a marketplace: the Brand picker offers every brand of every
+  // marketplace's accounts (each name once), and switching marketplace keeps
+  // the brand picked — uploading with it adds that marketplace's account
+  // (onUpload › saveCompany). Creating one adds an account for the active
+  // marketplace (createBrand). The old preferences.brands list isn't read —
+  // it kept showing brands deleted in Account Names.
   const [savedCompanies, setSavedCompanies] = useState([]);
   useEffect(() => {
     if (!loggedIn) return;
@@ -387,13 +391,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     });
   }, [loggedIn]);
   const activeMarketplaceName = config.marketplace?.name || activeMarketplace?.marketplaceName || '';
-  const effectiveBrands = useMemo(() => {
-    const mp = activeMarketplaceName.trim().toLowerCase();
-    return [...new Set(savedCompanies.filter((c) => String(c.marketplace || '').trim().toLowerCase() === mp).map((c) => c.brand))];
-  }, [savedCompanies, activeMarketplaceName]);
-  // The picked brand, while it is one of this marketplace's — switching
-  // marketplace drops a brand that isn't (its upload would make a new account).
-  const brand = selectedBrand && effectiveBrands.includes(selectedBrand) ? selectedBrand : null;
+  const effectiveBrands = useMemo(() => userBrands(savedCompanies), [savedCompanies]);
+  // This marketplace's own accounts — what "All Companies" lists.
+  const accountBrands = useMemo(() => marketplaceBrands(savedCompanies, activeMarketplaceName), [savedCompanies, activeMarketplaceName]);
+  // The picked brand, whatever marketplace is active — gone only once it's
+  // no longer one of the user's (deleted in Account Names).
+  const brand = pickedBrand(selectedBrand, effectiveBrands);
   // "Create" in the Brand picker: a new account for the active marketplace,
   // picked at once — exactly what Account Names' Add Account makes.
   const createBrand = useCallback(async (name) => {
@@ -800,15 +803,16 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
 
   const hasData = uploads.length > 0;
 
-  // "All Companies" always lists every saved brand as "MarketPlace_Brand" for
-  // the active marketplace — not just the ones with uploaded rows yet — plus
+  // "All Companies" always lists every saved account of the active
+  // marketplace as "MarketPlace_Brand" — not just the ones with uploaded rows
+  // yet (a brand with no account on it isn't one of them) — plus
   // any company tag already present in the data (belt-and-braces in case a
   // row was tagged with a brand no longer in the saved list).
   const companyOptions = useMemo(() => {
     const marketplaceName = config.marketplace?.name || 'Marketplace';
-    const fromBrands = effectiveBrands.map((b) => `${marketplaceName}_${b}`);
+    const fromBrands = accountBrands.map((b) => `${marketplaceName}_${b}`);
     return [...new Set([...fromBrands, ...(resolved.companyOptions || [])])].sort();
-  }, [effectiveBrands, config, resolved.companyOptions]);
+  }, [accountBrands, config, resolved.companyOptions]);
 
   // Right after an upload: if NONE of its rows fall inside the date filter
   // in effect (settlement exports are usually older than the default 7
@@ -990,16 +994,16 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }, [addToast, applyCostSheet, calculations]);
 
   const onDownloadSkuTemplate = useCallback(async () => {
-    // Every SKU, every SKU + Size, and every SKU + Account Name the uploads
-    // have (a size in one account only once it has a price of its own).
+    // The active marketplace's part only: every SKU, SKU + Size and SKU +
+    // Account Name its rows have (a size in one account only once it has a
+    // price of its own), with its costs — skuCosts.js marketplaceCostSheet.
+    // Named the way uploads tag rows ("Meesho_<Brand>").
+    const marketplaceName = config.marketplace?.name || 'Marketplace';
     const readSize = sizeReader(sizeHeader, readHeaderFromRow);
-    const keys = canonicalRows.flatMap((r) => {
-      const size = readSize(r);
-      return [r.sku, ...(size ? [costKey(r.sku, '', size)] : []), ...(r.company ? [costKey(r.sku, r.company)] : [])];
-    });
-    try { await downloadSkuCostTemplate(keys, skuCosts); }
+    const { keys, costs } = marketplaceCostSheet(canonicalRows, skuCosts, marketplaceName, readSize);
+    try { await downloadSkuCostTemplate(keys, costs, { marketplace: marketplaceName }); }
     catch { addToast('Could not download the SKU cost template', 'error'); }
-  }, [canonicalRows, skuCosts, addToast, sizeHeader]);
+  }, [canonicalRows, skuCosts, addToast, sizeHeader, config]);
 
   const resetFilters = () => {
     const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', ads: DEFAULT_ADS };

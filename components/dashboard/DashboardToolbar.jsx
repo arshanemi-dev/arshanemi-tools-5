@@ -85,7 +85,7 @@ export default function DashboardToolbar({
               tone="action"
               onClick={onDownloadSkuTemplate}
               disabled={busy || !hasData}
-              title={hasData ? 'Download the SKU Cost sheet — your SKUs with the costs saved so far; fill it in and upload it back' : 'Upload a settlement sheet first'}
+              title={hasData ? 'Download the SKU Cost sheet — this marketplace’s SKUs with the costs saved so far; fill it in and upload it back' : 'Upload a settlement sheet first'}
             />
           </>
         )}
