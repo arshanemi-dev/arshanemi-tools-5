@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadAllPages } from '../lib/profitLoss/loadAllPages.js';
-import { runCalculationTask, configForView } from '../lib/profitLoss/calculationTasks.js';
+import { runCalculationTask, configForView, viewCells } from '../lib/profitLoss/calculationTasks.js';
 import { createCalculationClient } from '../lib/profitLoss/calculationClient.js';
 import { resolveTemplate, resolveTransactionRows } from '../lib/profitLoss/resolveTemplate.js';
 import { mergeUploadsAcrossSlots } from '../lib/profitLoss/mergeRows.js';
@@ -299,4 +299,16 @@ test('formulas that read each other in a loop are still marked, and the rest wor
     assert.equal(cells.a.raw, '#CYCLE+1+1');
     assert.equal(cells.c.raw, cells.d.raw * 2); // C after D, though listed first
   }
+});
+
+test('a kept result is counted by its size — lines × columns — so a whole year is never kept', async () => {
+  const overview = await runCalculationTask('view', { config, rows, skuCosts, options, activeTabId: 'overview' });
+  const ov = overview.resolved.overviews.overview;
+  const cardTable = overview.resolved.tableRows.reduce((n, r) => n + Object.keys(r.cells).length, 0); // what the cards read
+  assert.equal(viewCells(overview), ov.flatRows.length * (ov.headers.length + ov.levels.length) + cardTable);
+  const detail = await runCalculationTask('view', { config, rows, skuCosts, options, activeTabId: 'detail' });
+  assert.equal(viewCells(detail), detail.resolved.tableRows.reduce((n, r) => n + Object.keys(r.cells).length, 0));
+  const txns = await runCalculationTask('view', { config, rows, skuCosts, options, transactions: true });
+  assert.equal(viewCells(txns), txns.transactionResolved.packed.keys.length * txns.transactionResolved.headers.length);
+  assert.equal(viewCells(null), 0);
 });
