@@ -10,7 +10,7 @@ import {
 } from '@/lib/profitLoss/templatesApi';
 import { withVersionGroups } from '@/lib/profitLoss/headerGroups';
 import { withVersionMarketplaces } from '@/lib/profitLoss/versionMarketplaces';
-import { newlyLinked, withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { newlyLinked, withAllMarketplaceHeaders, withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import { withAllHeaderIds } from '@/lib/profitLoss/headerIds';
 
 // Owns the singleton Global Settings draft — and with it EVERYTHING
@@ -71,7 +71,7 @@ function editorConfig(stored, legacy) {
   const base = withFixedHeaders(stored && Object.keys(stored).length ? stored : makeEmptyGlobalConfig());
   if (!Array.isArray(base.marketplaces) && !legacy?.rows) return null;
   const cfg = withVersionGroups(withVersionMarketplaces(base, legacy?.rows || []), legacy?.groups || null);
-  const linked = withMarketplaceHeaderLinks(cfg);
+  const linked = withAllHeaderIds(withAllMarketplaceHeaders(withMarketplaceHeaderLinks(cfg)));
   return { cfg: linked, saved: JSON.stringify(base), autoLinked: newlyLinked(cfg, linked) };
 }
 
@@ -95,7 +95,7 @@ export default function useGlobalTemplateDraft() {
   // lib/profitLoss/headerIds.js; nothing changes when none is missing).
   // A version is opened as saved.
   const setConfig = useCallback((next) => {
-    setLoadedConfig((c) => withAllHeaderIds(withMarketplaceHeaderLinks(typeof next === 'function' ? next(c) : next)));
+    setLoadedConfig((c) => withAllHeaderIds(withAllMarketplaceHeaders(withMarketplaceHeaderLinks(typeof next === 'function' ? next(c) : next))));
   }, []);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(makeEmptyGlobalConfig()));
   const [autoLinked, setAutoLinked] = useState(null); // what opening the version did by itself (newlyLinked)
@@ -214,7 +214,7 @@ export default function useGlobalTemplateDraft() {
   // for a change made and saved in one go.
   const saveNewVersion = useCallback(async ({ note = '', config: given = null } = {}) => {
     if (!templateId) return { ok: false, error: 'Global Settings not loaded yet' };
-    const toSave = given ? withMarketplaceHeaderLinks(given) : config;
+    const toSave = given ? withAllHeaderIds(withAllMarketplaceHeaders(withMarketplaceHeaderLinks(given))) : config;
     setSaving(true);
     try {
       const res = await saveDraftVersion(templateId, { config: toSave, note });

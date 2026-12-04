@@ -23,26 +23,15 @@ const FORMATS = ['money', 'int', 'pct', 'text'];
 // `usages` (editing only) = where the header is used: `formulas` name it and
 // are rewritten on a rename (withHeaderUpdate), `others` (Tabs, Graphs,
 // marketplace mappings…) point at it by id and simply follow.
-// Adding is marketplaces first, then the name (`marketplaces` = [{ id, name }],
-// all ticked to start): Save makes the Our Header and a sub header
-// "<Marketplace>_<name>" under it for each ticked one
-// (marketplaceHeaderLinks.js withOurHeaderAdded) — `onSave(header,
-// { marketplaceIds })`. A name typed with a marketplace in front ("MS_…")
-// is that marketplace's.
+// Adding a mapped header creates a sub header for every marketplace.
 export default function HeaderEditModal({ open, header = null, headers = [], usages = null, marketplaces = [], onClose, onSave }) {
   const [form, setForm] = useState(() => (header ? { ...header } : makeHeader({ name: '', type: 'number', source: 'manual' })));
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const isNew = !header;
-  const [picked, setPicked] = useState(() => new Set(marketplaces.map((m) => m.id)));
-  const togglePick = (id) => setPicked((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
   // "MS_Cancelled" → Meesho's "Cancelled"
   const prefixed = isNew ? splitMarketplacePrefix(form.name, marketplaces) : null;
   const ourName = (prefixed ? prefixed.rest : form.name).trim();
-  const subsFor = form.type === 'formula' ? [] : marketplaces.filter((m) => picked.has(m.id) || m.id === prefixed?.marketplaceId);
+  const subsFor = form.type === 'formula' ? [] : marketplaces;
   const existingOur = isNew ? headers.find((h) => !linkOf(h) && h.name.trim().toLowerCase() === ourName.toLowerCase()) : null;
   const reserved = !!form.reserved;
   const autoNamed = !!linkOf(form); // a marketplace header — "<Marketplace>_<Our Header>", never typed
@@ -92,32 +81,8 @@ export default function HeaderEditModal({ open, header = null, headers = [], usa
         </div>
       )}
     >
-      {isNew && marketplaces.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] font-medium text-muted">1 · Market Places — each gets its own sub header under this Our Header</span>
-          <div className="flex flex-wrap gap-1.5">
-            {marketplaces.map((m) => {
-              const on = subsFor.some((x) => x.id === m.id);
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => togglePick(m.id)}
-                  disabled={form.type === 'formula' || m.id === prefixed?.marketplaceId}
-                  aria-pressed={on}
-                  className={`rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors disabled:opacity-50 ${on ? 'border-action bg-action text-white' : 'border-divider-light bg-background text-foreground hover:bg-card-hover'}`}
-                >
-                  {m.name}
-                </button>
-              );
-            })}
-          </div>
-          {form.type === 'formula' && <span className="text-[11px] text-subtle">A Formula Our Header is worked out the same for every marketplace — it gets no sub headers.</span>}
-        </div>
-      )}
-
       <label className="flex flex-col gap-1.5">
-        <span className="text-[12px] font-medium text-muted">{isNew && marketplaces.length ? '2 · Header name' : 'Header name'}</span>
+        <span className="text-[12px] font-medium text-muted">Header name</span>
         <input
           autoFocus
           value={form.name}

@@ -4,7 +4,7 @@ import { Megaphone } from 'lucide-react';
 import { fmtAnyDate } from '@/lib/profitLoss/dates';
 
 // One line above the table: the Payment sheet's ads spend for the dates /
-// account on screen, how much of it landed on ad orders (lib/profitLoss/
+// account on screen, how much of it landed on matching orders (lib/profitLoss/
 // adsLedger.js) and what didn't — so an unallocated amount is never silently
 // missing from Profit/Loss. `info` = summarizeAds' result (null = no ads
 // sheet uploaded for what's on screen → nothing shown).
@@ -24,13 +24,13 @@ export default function AdsLedgerNotice({ info }) {
     >
       <Megaphone size={14} className="shrink-0" />
       <span className="font-medium">Ads cost from Payment sheet: {rupees(total)}</span>
-      <span className="opacity-80">· {rupees(allocated)} split equally over {chargedOrders.toLocaleString('en-IN')} payment{chargedOrders === 1 ? '' : 's'} received on each Deduction Date</span>
+      <span className="opacity-80">· {rupees(allocated)} split equally over {chargedOrders.toLocaleString('en-IN')} unique order{chargedOrders === 1 ? '' : 's'} placed on each spend date</span>
       {warn && (
         <span
           className="font-medium"
           title={unallocatedDays.map((d) => `${span(d.spendDate, d.endDate)}: ${rupees(d.amount)}`).join('\n')}
         >
-          · {rupees(unallocated)} unallocated — no payments on {unallocatedDays.map((d) => span(d.spendDate, d.endDate)).join(', ')} (upload that Payments sheet)
+          · {rupees(unallocated)} unallocated — no matching orders on {unallocatedDays.map((d) => span(d.spendDate, d.endDate)).join(', ')}
         </span>
       )}
     </div>

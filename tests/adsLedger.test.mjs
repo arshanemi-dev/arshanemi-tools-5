@@ -48,21 +48,21 @@ test('re-uploading a month replaces its entries instead of doubling them', () =>
 });
 
 // A payout row: the order as the Order Payments tab has it, paid on `payDate`.
-const paidOrder = (id, payDate, opts = {}) => order(id, opts.date || '2026-07-01', { txn: opts.txn || `NEFT-${payDate}`, payDate, ...opts });
+const paidOrder = (id, payDate, opts = {}) => order(id, opts.date || '2026-07-08', { txn: opts.txn || `NEFT-${payDate}`, payDate, ...opts });
 
-test('Deduction Date = Payment Date: the ads cost is split equally per Order Id over every order paid that day', () => {
+test('Deduction Duration matches Order Date even when the payment date differs', () => {
   const ledger = mergeAdsLedger([], readAdsLines(ADS_SHEET), 'Meesho_Freelax');
   const rows = [
     // paid 06 Jul (the 1372.14 line) — ad and normal orders alike
-    paidOrder('A1_1', '2026-07-06', { txn: 'AXISCN1397709717' }),
-    paidOrder('A2_1', '2026-07-06', { txn: 'AXISCN1397709717', ad: false }),
-    paidOrder('A3_1', '2026-07-06', { txn: 'AXISCN1397709717', status: STATUS.RTO }),
+    paidOrder('A1_1', '2026-07-06', { date: '2026-07-04', txn: 'AXISCN1397709717' }),
+    paidOrder('A2_1', '2026-07-06', { date: '2026-07-04', txn: 'AXISCN1397709717', ad: false }),
+    paidOrder('A3_1', '2026-07-06', { date: '2026-07-04', txn: 'AXISCN1397709717', status: STATUS.RTO }),
     // paid 07 Jul (two campaigns: 1286.35 + 1.89 = 1288.24)
-    paidOrder('B1_1', '2026-07-07', { txn: 'AXISCN1398625727' }),
-    paidOrder('B2_1', '2026-07-07', { txn: 'AXISCN1398625727', ad: false }),
+    paidOrder('B1_1', '2026-07-07', { date: '2026-07-05', txn: 'AXISCN1398625727' }),
+    paidOrder('B2_1', '2026-07-07', { date: '2026-07-05', txn: 'AXISCN1398625727', ad: false }),
     // paid another day → no share
     paidOrder('C1_1', '2026-07-08'),
-    // not paid at all (orders sheet only) → no share
+    // order placed on the deduction date rather than the spend date → no share
     order('D1_1', '2026-07-06'),
   ];
   const before = JSON.stringify(rows);
@@ -81,15 +81,15 @@ test('Deduction Date = Payment Date: the ads cost is split equally per Order Id 
   assert.equal(b1.adsAlloc.neftIds, 'AXISCN1398625727');
   assert.equal(b1.adsAlloc.campaignIds, '23788364, 23708695');
   assert.equal(b1.meta['Ads Deduction Date'], '2026-07-07');
-  // 28 Jul: nobody paid that day → unallocated, reported
-  assert.deepEqual(days.find((d) => d.spendDate === '2026-07-28'), { company: 'Meesho_Freelax', spendDate: '2026-07-28', endDate: '2026-07-28', amount: 10.56, targetDate: null, orders: 0 });
+  // 26 Jul: no orders were placed that day → unallocated, reported
+  assert.deepEqual(days.find((d) => d.spendDate === '2026-07-26'), { company: 'Meesho_Freelax', spendDate: '2026-07-26', endDate: '2026-07-26', amount: 10.56, targetDate: null, orders: 0 });
 });
 
-test('no uniqueness: every payment row that day is one share, even the same Order Id twice', () => {
+test('duplicate rows for an Order ID receive only one share', () => {
   const ledger = [{ key: 'k', company: 'Meesho_Freelax', spendDate: '2026-07-08', deductDate: '2026-07-10', campaignId: 'c', total: 60 }];
   const rows = [paidOrder('a', '2026-07-10', { sku: 'S1' }), paidOrder('a', '2026-07-10', { sku: 'S2' }), paidOrder('b', '2026-07-10')];
   const { rows: out } = allocateAds(rows, ledger);
-  assert.deepEqual(out.map((r) => r.adsAlloc?.cost ?? 0), [20, 20, 20]);
+  assert.deepEqual(out.map((r) => r.adsAlloc?.cost ?? 0), [30, 0, 30]);
 });
 
 test('Account Name uniqueness: two accounts paid on the same day each split only their own ads', () => {
@@ -133,11 +133,11 @@ test('odd paise: shares still add up exactly', () => {
   assert.deepEqual(allocateAds(rows, ledger).rows.map((r) => r.adsAlloc.cost), [33.34, 33.33, 33.33]);
 });
 
-test('no Deduction Date → nothing to match: unallocated', () => {
+test('Deduction Date is optional when an order matches the spend date', () => {
   const ledger = [{ key: 'k', company: 'Meesho_Freelax', spendDate: '2026-07-10', deductDate: null, campaignId: 'c', total: 40 }];
-  const { rows: out, days } = allocateAds([paidOrder('a', '2026-07-10')], ledger);
-  assert.equal(out[0].adsAlloc, undefined);
-  assert.equal(days[0].targetDate, null);
+  const { rows: out, days } = allocateAds([order('a', '2026-07-10')], ledger);
+  assert.equal(out[0].adsAlloc.cost, 40);
+  assert.equal(days[0].targetDate, '2026-07-10');
 });
 
 test("accounts never share each other's ads", () => {
@@ -167,7 +167,7 @@ test("engine: allocated ads become the SKU's Ads Cost and come off Profit/Loss",
 
 test('summary line: allocated and unallocated', () => {
   const ledger = mergeAdsLedger([], readAdsLines(ADS_SHEET), 'Meesho_Freelax');
-  const rows = [paidOrder('a', '2026-07-06'), paidOrder('b', '2026-07-07')];
+  const rows = [order('a', '2026-07-04'), order('b', '2026-07-05')];
   const info = summarizeAds(allocateAds(rows, ledger), {});
   assert.equal(info.total, 2670.94);
   assert.equal(info.allocated, 2660.38);

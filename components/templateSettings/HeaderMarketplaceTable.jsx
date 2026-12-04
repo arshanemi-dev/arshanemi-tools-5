@@ -185,31 +185,8 @@ export default function HeaderMarketplaceTable({
     const typeOpts = isNew ? HEADER_TYPES : typeOptionsOf(h);
     const type = editing ? v.type : h.type;
     if (col === 'market') {
-      // a new header: marketplaces first — each ticked one gets its sub header
-      if (isNew && editing) {
-        const ids = v.marketplaceIds || [];
-        return (
-          <span className="flex flex-col gap-1">
-            <span className="text-[10.5px] text-subtle">Sub headers for:</span>
-            <span className="flex flex-wrap gap-1">
-              {mps.map((m) => {
-                const on = ids.includes(m.id) && v.type !== 'formula';
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    disabled={v.type === 'formula'}
-                    aria-pressed={on}
-                    onClick={() => set({ marketplaceIds: on ? ids.filter((x) => x !== m.id) : [...ids, m.id] })}
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium disabled:opacity-40 ${on ? 'border-action bg-action text-white' : 'border-divider-light bg-background text-foreground hover:bg-card-hover'}`}
-                  >
-                    {m.marketplaceName}
-                  </button>
-                );
-              })}
-            </span>
-          </span>
-        );
+      if (isNew && editing && v.type !== 'formula') {
+        return <span className="text-[11px] text-subtle">{mps.map((m) => m.marketplaceName).join(', ')}</span>;
       }
       return (
         <span className="flex flex-col gap-0.5">
@@ -347,7 +324,7 @@ export default function HeaderMarketplaceTable({
       description: capWords(String(v.description || '').trim()),
       details: String(v.details || '').trim(),
     };
-    const ids = v.type === 'formula' ? [] : v.marketplaceIds || [];
+    const ids = v.type === 'formula' ? [] : mps.map((m) => m.id);
     const made = withOurHeaderAdded(config, header, ids);
     if (made.problem) return made.problem;
     setConfig((c) => withOurHeaderAdded(c, header, ids).config);
@@ -514,7 +491,7 @@ export default function HeaderMarketplaceTable({
         num: '+',
         tone: 'new',
         pinned: true, // the column filters / sorts never move it
-        values: { ...BLANK, marketplaceIds: mps.map((m) => m.id) }, // every marketplace ticked to start
+        values: { ...BLANK },
         autoEdit: true,
         autoFocus: 'final',
         editLabel: 'New header', // the Save / Close bar above the table
@@ -534,7 +511,7 @@ export default function HeaderMarketplaceTable({
       .filter((s) => s.header || (canTake && showEmpty));
     if (q && ![base.name, ...subs.map((s) => s.header?.name || s.expected), ...extras.map((h) => h.name)].some((n) => matches(n, q))) continue;
 
-    const rows = !showCommon && canTake ? [] : [{
+    const rows = !showCommon && subs.length > 0 ? [] : [{
       key: `${base.id}|common`,
       num: base.id, // its own unique id
       idTitle: `${base.name} — ${base.id}`,
@@ -654,7 +631,6 @@ export default function HeaderMarketplaceTable({
             {groupTag(base.id) && <Tag title="Its category">{groupTag(base.id)}</Tag>}
           </span>
           {canTake && mps.length > 0 && <span className="text-[10.5px] text-subtle">{made} of {mps.length} marketplace{mps.length === 1 ? '' : 's'}</span>}
-          {!canTake && made > 0 && <Tag tone="warn" title={`“${base.name}” is a Formula — it works itself out and doesn't take its marketplace headers' values. Make it a Number to use them.`}>not used</Tag>}
         </span>
       ),
       rows,
