@@ -285,6 +285,13 @@ export default function DetailsTable({
       () => setOpened((cur) => (cur.has(key) ? new Map(cur).set(key, { status: 'error', rows: [] }) : cur)),
     );
   };
+  // A cost of one order (Product Cost, Final Product Cost…) shows per order
+  // on a row of its own, and its orders' total on a row whose orders are
+  // open under it (resolveTemplate perOrderCells — `totalDisplay`).
+  const shownValue = (key, cell) => {
+    const state = opened.get(key);
+    return cell.totalDisplay !== undefined && state?.status === 'done' && state.rows.length > 0 ? cell.totalDisplay : (cell.display ?? '');
+  };
   // A "+N more" cell, written out in full: every distinct value the row's
   // orders hold in that column, once they've loaded (else the cell as it is).
   const allValues = (key, colKey, cell) => {
@@ -483,7 +490,7 @@ export default function DetailsTable({
                     >
                       {many && allValues(r.key, col.key, cell)
                         ? <span className="block whitespace-pre-line [overflow-wrap:anywhere]">{allValues(r.key, col.key, cell).join('\n')}</span>
-                        : <TableText>{cell.display ?? ''}</TableText>}
+                        : <TableText>{shownValue(r.key, cell)}</TableText>}
                     </td>
                   );
                 })}

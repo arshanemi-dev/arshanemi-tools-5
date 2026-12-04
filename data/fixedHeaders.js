@@ -4,7 +4,7 @@
 // required to be mapped, because the dashboard fills them itself:
 //   - Account Name: the "MarketPlace_Brand" picked in the dashboard toolbar
 //     before an upload (row.company).
-//   - the four cost headers: per SKU, from the SKU Cost sheet — Download SKU
+//   - the cost headers and Product GST %: per SKU, from the SKU Cost sheet — Download SKU
 //     Cost, fill it in, Upload SKU Cost (lib/profitLoss/skuCosts.js).
 //   - Review + Reason: per transaction, set on the dashboard's Transactions
 //     page — has someone confirmed this (pending) payment: Yes / No (No
@@ -65,6 +65,22 @@ export const FIXED_HEADERS = [
     skuCost: true,
     sheetAliases: ['COGS', 'Cost', 'Unit Cost', 'Product Cost', 'Cost Price', 'Purchase Price', 'Buy Price'],
   },
+  {
+    // A rate, not a cost (`rate`): the product's GST %, typed per SKU in its
+    // own box like the costs (or the SKU Cost sheet). An order with a typed
+    // rate uses it; one without reads the marketplace file's GST % column the
+    // header is mapped to (Meesho's Product GST %, Flipkart's Item GST Rate).
+    // A config that already has a "Product GST %" header adopts it in place.
+    key: 'gstPct',
+    id: 'hdr_product_gst_pct',
+    name: 'Product GST %',
+    type: 'number',
+    format: 'pct',
+    rate: true,
+    skuCost: true,
+    sheetAliases: ['GST %', 'GST Rate', 'GST Rate %', 'GST Percent'],
+    hint: 'The product’s GST % — typed per SKU on the dashboard (or the SKU Cost sheet); with none typed, the marketplace file’s GST % column it is mapped to.',
+  },
   { key: 'costGst', id: 'hdr_cost_gst_in', name: 'Product GST In', type: 'number', skuCost: true, aliases: ['Cost GST in'], sheetAliases: ['Cost GST'] },
   { key: 'finalCost', id: 'hdr_final_product_cost', name: 'Final Product Cost', type: 'number', skuCost: true, sheetAliases: ['Final Cost'] },
   {
@@ -110,6 +126,12 @@ export const RESERVED_HEADER_NAMES = {
 
 // The fixed headers the SKU Cost sheet carries, in its column order.
 export const SKU_COST_FIELDS = FIXED_HEADERS.filter((f) => f.skuCost);
+// The ones that are one ORDER's money (Product Cost, Product GST In, Final
+// Product Cost, Office Expense (Per Order)) — not the Master SKU (text), not
+// the GST % (a rate). lib/profitLoss/skuCosts.js costsOncePerOrder keeps them
+// once per order; resolveTemplate.js shows them per order on a single row
+// and in total on a row that opens into its orders.
+export const ORDER_COST_KEYS = SKU_COST_FIELDS.filter((f) => f.type === 'number' && !f.rate).map((f) => f.key);
 const SKU_COST_HINT = 'Filled per SKU from the SKU Cost sheet — Download SKU Cost, fill it in, Upload SKU Cost.';
 
 const BY_KEY = new Map(FIXED_HEADERS.map((f) => [f.key, f]));
@@ -130,7 +152,8 @@ export function fixedHeaderHint(h) {
   return def ? def.hint || SKU_COST_HINT : '';
 }
 
-const formatFor = (def, current) => (def.type === 'text' ? 'text' : ['money', 'int', 'pct'].includes(current) ? current : 'money');
+// A header with a format of its own (Product GST % — a %) always has it.
+const formatFor = (def, current) => (def.type === 'text' ? 'text' : def.format || (['money', 'int', 'pct'].includes(current) ? current : 'money'));
 
 function makeFixedHeader(def) {
   return {

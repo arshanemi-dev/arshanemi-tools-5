@@ -445,7 +445,9 @@ export default function OverviewTreeTable({
                     const tone = noTxn ? 'font-normal text-no-txn' : `${hasKids ? 'font-semibold' : ''} ${neg ? 'text-neg' : 'text-foreground'}`;
                     return (
                       <td key={c.key} className={`px-3 py-2 whitespace-nowrap tabular-nums ${tone} ${isHighlighted(hl, 'header', c.id) ? HL_CELL : ''}`}>
-                        <TableText>{cell.display ?? ''}</TableText>
+                        {/* A cost of one order (resolveTemplate perOrderCells): per order on a
+                            row of its own, its orders' total on a row that opens into them. */}
+                        <TableText>{hasKids && cell.totalDisplay !== undefined ? cell.totalDisplay : (cell.display ?? '')}</TableText>
                       </td>
                     );
                   })}
