@@ -33,12 +33,12 @@ const orders = (n = 7, cost = { cogs: 158, gstPct: 5, otherExpense: 10 }) => Arr
   skuCost: { ...cost }, meta: { 'Order-Id': `o${i}`, 'Product GST %': 18 },
 }));
 
-test('Product GST % is a SKU field: a box in the cost columns, a column of the SKU Cost sheet', () => {
+test('Product GST % is a SKU field: shown as its value (no box), a column of the SKU Cost sheet', () => {
   const { config, gst } = setup();
   assert.equal(gst.id, 'our_gst'); // the admins' header, adopted in place
   assert.equal(gst.reserved, true);
   assert.equal(gst.format, 'pct'); // a rate
-  assert.equal(costFieldOf(gst), 'gstPct'); // → an input box on every SKU row
+  assert.equal(costFieldOf(gst), null); // its value on every SKU row — not a box to type into
   assert.ok(SKU_COST_FIELDS.some((f) => f.key === 'gstPct'));
   assert.ok(!ORDER_COST_KEYS.includes('gstPct')); // a rate, not one order's money
   assert.equal(skuCostFieldFor('Product GST %'), 'gstPct');

@@ -58,6 +58,7 @@ test('a cost column worked out by a formula shows its value — no typing box; a
   const gstIn = { id: 'g', name: 'Product GST In', type: 'number', fixedKey: 'costGst' };
   assert.equal(costFieldOf(gstIn), null); // Product GST In is shown as its value on every marketplace — never a box
   assert.equal(costFieldOf({ id: 'p', name: 'Product Cost', type: 'number', fixedKey: 'cogs' }), 'cogs'); // a cost you type still has its box
+  assert.equal(costFieldOf({ id: 'r', name: 'Product GST %', type: 'number', fixedKey: 'gstPct' }), null); // the GST % is shown as its value too
   assert.equal(costFieldOf({ ...gstIn, infoFormula: '([Product Cost]*[Product GST %])/100' }), null); // ← Meesho_Product GST In's formula
   assert.equal(costFieldOf({ ...gstIn, type: 'formula', formula: '[Product Cost]*0.05' }), null);
   assert.equal(fileRateOf('gstPct', { raw: 5 }), 5); // the file's rate, greyed in the box
