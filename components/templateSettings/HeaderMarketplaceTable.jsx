@@ -95,12 +95,10 @@ export default function HeaderMarketplaceTable({
   const [adding, setAdding] = useState(false);
   const [linkAsk, setLinkAsk] = useState(null); // the Link & rename suggestions awaiting the confirm
 
-  // Only the marketplace rows made — one appears when its sub header is made
-  // ("+ Marketplace" in the Our Header's cell, or Add New Header). The
-  // "Rows not made yet" chip shows the rest too — remembered in this browser.
-  const [showEmpty, setShowEmpty] = useState(false);
+  // Show available marketplace rows before their sub headers are created.
+  const [showEmpty, setShowEmpty] = useState(true);
   useEffect(() => {
-    try { if (window.localStorage.getItem(EMPTY_KEY) === 'on') setShowEmpty(true); } catch { /* keep the default */ } // eslint-disable-line react-hooks/set-state-in-effect
+    try { if (window.localStorage.getItem(EMPTY_KEY) === 'off') setShowEmpty(false); } catch { /* keep the default */ } // eslint-disable-line react-hooks/set-state-in-effect
   }, []);
   // The row just made with "+ Marketplace" opens for editing (its formula,
   // the columns it reads) — until it is saved or cancelled.
