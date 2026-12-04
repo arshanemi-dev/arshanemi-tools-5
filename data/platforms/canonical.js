@@ -31,6 +31,47 @@ export function classifyStatus(raw) {
   return STATUS.DELIVERED;
 }
 
+// ── Values as written ────────────────────────────────────────────────────────
+// A value read from a sheet, without the quote marks an export wrapped it in.
+// Flipkart's Order Report has """X""" in its cells (a CSV's escaped quotes
+// pasted into a workbook as they were): """Freelax Round Neck Women Blouse"""
+// → Freelax Round Neck Women Blouse. Every value read from an uploaded file
+// goes through this (parseWorkbook.js readSheet, parsePdf.js, adsLedger.js),
+// so what is shown, worked out and saved is the clean value. Quote marks at
+// BOTH ends come off:
+//   - two or more on each side, always — and a "" inside is one " (how a CSV
+//     writes a quote mark): """TV 32"" LED""" → TV 32" LED
+//   - one on each side, only when no other quote mark is inside: "X" → X,
+//     but "A" and "B" stays as it is
+// A quote mark at one end only (an inch mark — 32") stays; a cell of nothing
+// but quote marks ("", """""") is blank. Anything that isn't text → as it is.
+export function unquoteValue(value) {
+  if (typeof value !== 'string' || !value.includes('"')) return value;
+  const t = value.trim();
+  let lead = 0;
+  while (lead < t.length && t[lead] === '"') lead += 1;
+  if (!lead) return value;
+  if (lead === t.length) return t.length > 1 ? '' : value; // a lone " is left alone
+  let trail = 0;
+  while (t[t.length - 1 - trail] === '"') trail += 1;
+  if (!trail) return value;
+  const inner = t.slice(lead, t.length - trail);
+  if (lead >= 2 && trail >= 2) return inner.replace(/""/g, '"').trim();
+  if (lead === 1 && trail === 1 && !inner.includes('"')) return inner.trim();
+  return value;
+}
+
+// ── SKU ──────────────────────────────────────────────────────────────────────
+// A SKU as the seller knows it. Flipkart's Order Report writes every SKU as
+// """SKU:16872-BLK-4B30""" — wrapped in quote marks with "SKU:" in front —
+// where its Settled Transactions Report and the SKU Cost sheet say
+// 16872-BLK-4B30; left as it was, not one SKU matched (its costs, the other
+// file's rows). The quote marks come off (unquoteValue), then a leading "SKU:".
+const SKU_PREFIX = /^sku\s*:\s*/i;
+export function cleanSku(value) {
+  return String(unquoteValue(String(value ?? '').trim()) ?? '').replace(SKU_PREFIX, '').trim();
+}
+
 // ── Header normalisation ────────────────────────────────────────────────────
 // "Sub_Order_ID" -> "suborderid" ; "TCS (0.5%)" -> "tcs05" ; "  Net  Payout " -> "netpayout"
 // Remembered per text: a dashboard update normalises the same few hundred
@@ -39,6 +80,7 @@ export function classifyStatus(raw) {
 // each time was a large share of what an update cost.
 const NORMALISED = new Map();
 const MAX_NORMALISED = 5000;
+
 export function normHeader(s) {
   const text = String(s ?? '');
   let out = NORMALISED.get(text);
@@ -159,7 +201,7 @@ export function canonicalRow(partial) {
     settlementId: partial.settlementId ?? null,
     orderDate: partial.orderDate ?? null,
     settlementDate: partial.settlementDate ?? null,
-    sku: String(partial.sku ?? '').trim() || '—',
+    sku: cleanSku(partial.sku) || '—',
     productName: partial.productName ?? '',
     qty: Number.isFinite(partial.qty) ? partial.qty : 1,
     status: partial.status ?? STATUS.DELIVERED,
