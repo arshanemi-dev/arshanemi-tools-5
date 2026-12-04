@@ -81,7 +81,10 @@ export const FIXED_HEADERS = [
     sheetAliases: ['GST %', 'GST Rate', 'GST Rate %', 'GST Percent'],
     hint: 'The product’s GST % — typed per SKU on the dashboard (or the SKU Cost sheet); with none typed, the marketplace file’s GST % column it is mapped to.',
   },
-  { key: 'costGst', id: 'hdr_cost_gst_in', name: 'Product GST In', type: 'number', skuCost: true, aliases: ['Cost GST in'], sheetAliases: ['Cost GST'] },
+  // `noBox`: shown as its value on the dashboard, never a box to type into —
+  // the GST paid on the product is worked out (Product Cost × Product GST %,
+  // the marketplace header's formula). The SKU Cost sheet can still carry it.
+  { key: 'costGst', id: 'hdr_cost_gst_in', name: 'Product GST In', type: 'number', skuCost: true, noBox: true, aliases: ['Cost GST in'], sheetAliases: ['Cost GST'] },
   { key: 'finalCost', id: 'hdr_final_product_cost', name: 'Final Product Cost', type: 'number', skuCost: true, sheetAliases: ['Final Cost'] },
   {
     key: 'otherExpense',
