@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEmptyGlobalConfig, makeHeader } from '../data/templateSchema.js';
 import { aggregateCalls, describeCall, evaluateFormulaTyped } from '../lib/profitLoss/formula.js';
-import { resolveTemplate } from '../lib/profitLoss/resolveTemplate.js';
+import { resolveTemplate, resolveTransactionRows } from '../lib/profitLoss/resolveTemplate.js';
 
 // Formula conditions (lib/profitLoss/formula.js) and how a % column adds up
 // in a group (lib/profitLoss/resolveTemplate.js).
@@ -50,4 +50,19 @@ test('a % column in a group is the average of its rows, not their sum', () => {
   const cell = (h) => out.tableRows[0].cells[h.id].raw;
   assert.equal(cell(gst), 7.333333); // (5 + 5 + 12) / 3 — not 22
   assert.equal(cell(sale), 600); // an amount still adds up
+});
+
+test('a % column filled from its marketplace header is the average of the rows in every table (Upload File & Cost Sheet showed 270%)', () => {
+  const main = { ...makeHeader({ name: 'GST Rate', type: 'number', source: 'manual' }), format: 'pct' };
+  const sub = { ...makeHeader({ name: 'Meesho_GST Rate', type: 'number', source: 'manual' }), format: 'pct', marketplaceLink: { headerId: main.id, marketplaceId: 'mp_ms' } };
+  const config = { ...makeEmptyGlobalConfig(), headers: [{ ...main, fromHeaders: [sub.id] }, sub] };
+  const row = (id, rate) => ({ rowId: id, orderId: id, sku: 'S1', company: 'Meesho_A', meta: { 'Meesho_GST Rate': rate } });
+  const rows = [5, 5, 5, 12].map((r, i) => row(`o${i}`, r));
+  // One row per SKU + Size + Account (a tab like Upload File & Cost Sheet) — the rows' rates averaged.
+  const out = resolveTransactionRows(config, { canonicalRows: rows, everyRow: true, rowKeyIds: [] });
+  assert.equal(out.rows.length, 1);
+  assert.equal(out.rows[0].cells[main.id].raw, 6.75); // (5 + 5 + 5 + 12) / 4 — not 27
+  // A header set to Sum still adds up.
+  const summed = resolveTransactionRows({ ...config, headers: [{ ...main, fromHeaders: [sub.id], combine: 'sum' }, sub] }, { canonicalRows: rows, everyRow: true, rowKeyIds: [] });
+  assert.equal(summed.rows[0].cells[main.id].raw, 27);
 });

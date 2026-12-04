@@ -1260,10 +1260,14 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           {/* The save of an upload whose window was hidden, or of rows written back outside one. */}
           {(!uploadStage || uploadStage.hidden) && <SavingRowsLine saving={rowSave} onRetry={retryRowSave} />}
 
-          {/* While saved rows stream in, the screen stays readable and
-              scrollable between batches — no dimming or lock on each
-              recalculation (exports / uploads / save stay disabled above). */}
-          <div aria-busy={calculating || restoring} inert={(calculating && !restoring) || !!calculationError || !!restoreError || undefined} className={`mt-2 flex flex-1 flex-col transition-opacity ${calculating && !restoring ? 'opacity-60' : ''}`}>
+          {/* A recalculation runs in the background: the table stays as it is —
+              not dimmed, never locked — so a cost or a Review typed in a cell
+              keeps its focus while the save and the new numbers come in, and
+              the new numbers simply replace the old ones when they are ready.
+              The header bar's "Updating…" says it is working (exports /
+              uploads / save stay disabled above until it is done). Only a
+              failed calculation or load locks the table. */}
+          <div aria-busy={calculating || restoring} inert={!!calculationError || !!restoreError || undefined} className="mt-2 flex flex-1 flex-col">
             {/* Even with nothing uploaded yet, the active tab's title cards /
                 graphs / table headers render from the template config in
                 their zero/empty state — only the rows are empty. */}
