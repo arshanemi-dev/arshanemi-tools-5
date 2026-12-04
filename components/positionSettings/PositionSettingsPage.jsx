@@ -8,7 +8,6 @@ import TemplatesLoadError from '@/components/dashboard/TemplatesLoadError';
 import IconButton from '@/components/dashboard/IconButton';
 import { useLiveTemplates } from '@/lib/profitLoss/useLiveTemplates';
 import { useDashboardSettings } from '@/lib/profitLoss/useDashboardSettings';
-import { useTemplateVersion } from '@/lib/profitLoss/templateVersion';
 import { effectiveConfig } from '@/lib/profitLoss/effectiveConfig';
 import { emptySection } from '@/lib/profitLoss/layoutSections';
 import { columnsModel, columnsSaved, marketplaceItems, overviewItems, sectionList, shownIds, stripSectionOf, tabItems, withDrafts, withStrip } from '@/lib/profitLoss/positionDraft';
@@ -97,13 +96,8 @@ const without = (ids) => (p) => Object.fromEntries(Object.entries(p).filter(([id
 export default function PositionSettingsPage() {
   const { addToast } = useToast();
   const params = useSearchParams();
-  const { templates, globalConfig, headerGroups, templatesReady, templatesCurrent, templatesChecked, templatesError, retryTemplates, templateVersion, liveVersion, versionGone } = useLiveTemplates({ addToast });
-  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout, forgetAccount, templateVersion: accountVersion, saveTemplateVersion } = useDashboardSettings({ addToast });
-  // Which template version this account is on, the live one, and Upgrade.
-  const version = useTemplateVersion({
-    loggedIn, settingsLoaded, templatesCurrent, shown: templateVersion, live: liveVersion, versionGone,
-    account: accountVersion, saveAccount: saveTemplateVersion, addToast,
-  });
+  const { templates, globalConfig, headerGroups, templatesReady, templatesCurrent, templatesChecked, templatesError, retryTemplates, liveVersion } = useLiveTemplates({ addToast });
+  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout, forgetAccount } = useDashboardSettings({ addToast });
 
   const marketplaceId = params.get('m');
   const marketplace = templates.find((t) => t.id === marketplaceId) || templates[0] || null;
@@ -262,8 +256,7 @@ export default function PositionSettingsPage() {
   const activeProblem = activeTab ? tabProblem(activeTab.id) : '';
   const sections = SECTIONS.map((s) => ({
     ...s,
-    // (Template Version: a dot while a newer version is live.)
-    dirty: (s.key === 'marketsTabs' && topDirty) || (s.key === 'tabContents' && dirtyTabIds.length > 0) || (s.key === 'version' && version.upgradeAvailable),
+    dirty: (s.key === 'marketsTabs' && topDirty) || (s.key === 'tabContents' && dirtyTabIds.length > 0),
   }));
   const openTab = (key) => { setOpenSection(key); setNavOpen(false); };
 
@@ -338,13 +331,7 @@ export default function PositionSettingsPage() {
       {openSection === 'orders' && <OrdersSection actionsSlot={actionsSlot} />}
 
       {openSection === 'version' && (
-        <TemplateVersionSection
-          yours={version.yours}
-          live={version.live}
-          upgradeAvailable={version.upgradeAvailable}
-          onUpgrade={() => { version.upgrade(); addToast(`Upgrading to ${version.live?.name || 'the live version'}…`); }}
-          loading={!templatesChecked}
-        />
+        <TemplateVersionSection live={liveVersion} loading={!templatesChecked} />
       )}
 
     </div>

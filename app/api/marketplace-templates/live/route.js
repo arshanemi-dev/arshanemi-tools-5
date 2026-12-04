@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { hubUnreachable } from '@/lib/connect'
-import { getLiveTemplates, getTemplatesVersion, LIVE_TEMPLATES_PATH } from '@/lib/liveTemplates'
+import { getLiveTemplates, LIVE_TEMPLATES_PATH } from '@/lib/liveTemplates'
 
 export const runtime = 'nodejs'
 
@@ -25,15 +25,11 @@ function matches(header, etag) {
 // back on, a hub that can't be reached is a 503 with the reason — NOT an
 // empty list, which the dashboard would show as "No marketplaces yet" while
 // marketplaces do exist.
-// `?version=<id>` — a signed-in seller's own version (they stay on it until
-// they press Upgrade — lib/liveTemplates.js getTemplatesVersion).
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
+// Always the version live in the database (lib/liveTemplates.js checks its
+// saved copy against it on every load).
 export async function GET(req) {
-  const wanted = req.nextUrl.searchParams.get('version')
-  const versionId = wanted && UUID_RE.test(wanted) ? wanted.toLowerCase() : null
   try {
-    const { value, state } = versionId ? await getTemplatesVersion(versionId) : await getLiveTemplates()
+    const { value, state } = await getLiveTemplates()
     const headers = { 'Cache-Control': CACHE_CONTROL, ETag: value.etag, 'X-Cache': state }
     if (matches(req.headers.get('if-none-match'), value.etag)) {
       return new NextResponse(null, { status: 304, headers })
