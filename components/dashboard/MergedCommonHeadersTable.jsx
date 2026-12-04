@@ -177,13 +177,15 @@ export default function MergedCommonHeadersTable({ canonicalRows = [], config = 
                 <th className="border-b border-divider px-3 py-2">Transaction ID</th>
                 <th className="border-b border-divider px-3 py-2">SKU / Product</th>
                 {activeHeaders.map((hName) => {
-                  const description = globalHeaders.find((h) => h.name === hName)?.description;
+                  const header = globalHeaders.find((h) => h.name === hName);
+                  const description = header?.description;
+                  const formulas = header?.infoFormula ? [{ label: header.infoFormulaFrom ? `Formula · ${header.infoFormulaFrom}` : 'Formula', text: header.infoFormula }] : [];
                   return (
                     <th key={hName} className="group/cell border-b border-divider px-3 py-2 whitespace-nowrap">
                       <span>{hName}</span>
-                      {description && (
+                      {(description || formulas.length > 0) && (
                         <span className="ml-1 hidden group-hover/cell:inline-block">
-                          <HeaderInfoTip label={hName} text={description} onDark={false} />
+                          <HeaderInfoTip label={hName} text={description} formulas={formulas} onDark={false} />
                         </span>
                       )}
                     </th>

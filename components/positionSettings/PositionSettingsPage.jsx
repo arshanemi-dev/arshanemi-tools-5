@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Building2, Columns3, LayoutGrid, Loader2, PanelLeft, ReceiptText, Save, Undo2 } from 'lucide-react';
+import { ArrowUpCircle, Building2, Columns3, LayoutGrid, Loader2, PanelLeft, ReceiptText, Save, Undo2 } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import TemplatesLoadError from '@/components/dashboard/TemplatesLoadError';
 import IconButton from '@/components/dashboard/IconButton';
 import { useLiveTemplates } from '@/lib/profitLoss/useLiveTemplates';
 import { useDashboardSettings } from '@/lib/profitLoss/useDashboardSettings';
+import { useTemplateVersion } from '@/lib/profitLoss/templateVersion';
 import { effectiveConfig } from '@/lib/profitLoss/effectiveConfig';
 import { emptySection } from '@/lib/profitLoss/layoutSections';
 import { columnsModel, columnsSaved, marketplaceItems, overviewItems, sectionList, shownIds, stripSectionOf, tabItems, withDrafts, withStrip } from '@/lib/profitLoss/positionDraft';
@@ -17,6 +18,7 @@ import TickOrderList, { listWords } from './TickOrderList';
 import AccountNamesSection from './AccountNamesSection';
 import OrdersSection from './OrdersSection';
 import PositionSidebar from './PositionSidebar';
+import TemplateVersionSection from './TemplateVersionSection';
 
 // The left rail's shortcuts (PositionSidebar), in order — the main column
 // shows only the one picked, like Template Settings. `tabs`: lists every tab
@@ -26,6 +28,7 @@ const SECTIONS = [
   { key: 'marketsTabs', label: 'Market Places & Tabs', icon: LayoutGrid },
   { key: 'tabContents', label: 'Tab Contents', icon: Columns3, tabs: true },
   { key: 'orders', label: 'Orders', icon: ReceiptText },
+  { key: 'version', label: 'Template Version', icon: ArrowUpCircle },
 ];
 
 const MARKET_WORDS = listWords('market place', 'market places', 'Market place order', 'Take off the list');
@@ -94,8 +97,13 @@ const without = (ids) => (p) => Object.fromEntries(Object.entries(p).filter(([id
 export default function PositionSettingsPage() {
   const { addToast } = useToast();
   const params = useSearchParams();
-  const { templates, globalConfig, headerGroups, templatesReady, templatesCurrent, templatesError, retryTemplates } = useLiveTemplates({ addToast });
-  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout, forgetAccount } = useDashboardSettings({ addToast });
+  const { templates, globalConfig, headerGroups, templatesReady, templatesCurrent, templatesChecked, templatesError, retryTemplates, templateVersion, liveVersion, versionGone } = useLiveTemplates({ addToast });
+  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout, forgetAccount, templateVersion: accountVersion, saveTemplateVersion } = useDashboardSettings({ addToast });
+  // Which template version this account is on, the live one, and Upgrade.
+  const version = useTemplateVersion({
+    loggedIn, settingsLoaded, templatesCurrent, shown: templateVersion, live: liveVersion, versionGone,
+    account: accountVersion, saveAccount: saveTemplateVersion, addToast,
+  });
 
   const marketplaceId = params.get('m');
   const marketplace = templates.find((t) => t.id === marketplaceId) || templates[0] || null;
@@ -254,7 +262,8 @@ export default function PositionSettingsPage() {
   const activeProblem = activeTab ? tabProblem(activeTab.id) : '';
   const sections = SECTIONS.map((s) => ({
     ...s,
-    dirty: (s.key === 'marketsTabs' && topDirty) || (s.key === 'tabContents' && dirtyTabIds.length > 0),
+    // (Template Version: a dot while a newer version is live.)
+    dirty: (s.key === 'marketsTabs' && topDirty) || (s.key === 'tabContents' && dirtyTabIds.length > 0) || (s.key === 'version' && version.upgradeAvailable),
   }));
   const openTab = (key) => { setOpenSection(key); setNavOpen(false); };
 
@@ -327,6 +336,16 @@ export default function PositionSettingsPage() {
       )}
 
       {openSection === 'orders' && <OrdersSection actionsSlot={actionsSlot} />}
+
+      {openSection === 'version' && (
+        <TemplateVersionSection
+          yours={version.yours}
+          live={version.live}
+          upgradeAvailable={version.upgradeAvailable}
+          onUpgrade={() => { version.upgrade(); addToast(`Upgrading to ${version.live?.name || 'the live version'}…`); }}
+          loading={!templatesChecked}
+        />
+      )}
 
     </div>
     </div>

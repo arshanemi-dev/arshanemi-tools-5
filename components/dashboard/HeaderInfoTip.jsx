@@ -19,7 +19,11 @@ const CLOSE_DELAY = 150; // ms — time to move the pointer from the ⓘ onto th
 // `onDark` = it sits in the dark navy header band (the dashboard tables) —
 // white tones; false for a light header row. `highlight` = red, for the
 // dashboard tables' white icon pill (ColumnHeaderCell) — solid while open.
-export default function HeaderInfoTip({ label, text, onDark = true, highlight = false, onOpenChange }) {
+// `formulas` = [{ label, text }] — how it is worked out (a column's formula,
+// a Title Card's main and sub value), shown under the Description; either
+// may be there without the other.
+export default function HeaderInfoTip({ label, text, formulas = [], onDark = true, highlight = false, onOpenChange }) {
+  const shownFormulas = (formulas || []).filter((f) => String(f?.text || '').trim());
   const btnRef = useRef(null);
   const panelRef = useRef(null);
   const timer = useRef(null);
@@ -113,7 +117,13 @@ export default function HeaderInfoTip({ label, text, onDark = true, highlight = 
           className="fixed z-[60] max-h-[min(60vh,26rem)] w-max max-w-[min(26rem,calc(100vw-16px))] overflow-y-auto rounded-lg border border-divider-light bg-background px-3 py-2 text-left text-[12px] font-normal leading-relaxed text-foreground shadow-lg shadow-black/10"
         >
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-          <p className="whitespace-pre-line break-words">{text}</p>
+          {String(text || '').trim() && <p className="whitespace-pre-line break-words">{text}</p>}
+          {shownFormulas.map((f) => (
+            <div key={f.label} className={String(text || '').trim() || shownFormulas[0] !== f ? 'mt-2' : ''}>
+              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-subtle">{f.label}</p>
+              <code className="mt-0.5 block whitespace-pre-wrap break-words rounded bg-card px-1.5 py-1 font-mono text-[11px] leading-snug text-foreground">{f.text}</code>
+            </div>
+          ))}
         </div>,
         document.body,
       )}

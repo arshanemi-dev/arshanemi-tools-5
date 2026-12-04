@@ -167,7 +167,7 @@ export default function OverviewTreeTable({
   // A level whose value IS the SKU — Sku Name, or a formula copying it ("SKU ID").
   const skuLevels = new Set(levels.map((h, i) => (isSkuHeader(h, headers || []) ? i : -1)).filter((i) => i >= 0));
   const treeCol = { key: TREE_COL, id: TREE_COL, label: levels.map((h) => h.name).join(' › ') || 'Hierarchy', type: 'text' };
-  const cols = columns.map((h) => ({ id: h.id, key: h.id, label: h.name, description: h.description || '', type: h.format === 'text' ? 'text' : 'num', numeric: isNumberHeader(h), signed: !!h.signed, costField: costFieldOf(h), reviewField: review && isReviewField(h) ? h.fixedKey : null }));
+  const cols = columns.map((h) => ({ id: h.id, key: h.id, label: h.name, description: h.description || '', formula: h.infoFormula || '', formulaFrom: h.infoFormulaFrom || '', type: h.format === 'text' ? 'text' : 'num', numeric: isNumberHeader(h), signed: !!h.signed, costField: costFieldOf(h), reviewField: review && isReviewField(h) ? h.fixedKey : null }));
   // The node's own Review, which its Reason box opens on.
   const reviewId = columns.find((h) => h.fixedKey === REVIEW_KEY)?.id ?? null;
   // The standalone Cost column (a SKU's COGS) steps aside when the COGS

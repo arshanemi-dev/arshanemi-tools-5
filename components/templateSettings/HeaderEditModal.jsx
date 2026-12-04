@@ -8,7 +8,9 @@ import { fixedHeaderHint, fixedHeaderType } from '@/data/fixedHeaders';
 import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { finalHeaderName, linkOf, splitMarketplacePrefix } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import TypeToggle from './TypeToggle';
+import CombineToggle from './CombineToggle';
 import FormulaEditor from './FormulaEditor';
+import { canCombine } from '@/lib/profitLoss/combineMode';
 import { formulaPickSections } from '@/lib/profitLoss/formulaPicks';
 
 const FORMATS = ['money', 'int', 'pct', 'text'];
@@ -205,6 +207,19 @@ export default function HeaderEditModal({ open, header = null, headers = [], usa
             </span>
           </span>
         </label>
+      )}
+
+      {canCombine(form) && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12px] font-medium text-muted">All marketplaces — Sum or Avg</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <CombineToggle header={form} size="md" onChange={(combine) => set({ combine })} />
+            <span className="text-[11px] text-subtle">
+              Where one row holds several marketplaces&rsquo; orders, each marketplace&rsquo;s sub header is worked out on its own orders, then they are
+              {' '}{form.combine === 'avg' || (!form.combine && form.format === 'pct') ? 'averaged' : 'added up'}. The Total row and Title Cards use the same.
+            </span>
+          </div>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-4">

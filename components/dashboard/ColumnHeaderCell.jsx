@@ -6,6 +6,10 @@ import ArrangeControl from './ArrangeControl';
 import ColumnFilterButton from './ColumnFilterButton';
 import HeaderInfoTip from './HeaderInfoTip';
 
+// A column's formula for its ⓘ — named after the marketplace header it comes
+// from when it isn't its own ("Formula · Meesho_Final P&L").
+const columnFormulas = (col) => (col.formula ? [{ label: col.formulaFrom ? `Formula · ${col.formulaFrom}` : 'Formula', text: col.formula }] : []);
+
 // One <th> body: label + tri-state sort toggle + a spreadsheet-style menu
 // (ColumnFilterButton — the same sort as "Sort A → Z / Z → A", a Min / Max
 // range on a number column, then search + tick the values to keep), plus an
@@ -97,9 +101,9 @@ export default function ColumnHeaderCell({
                 highlight
               />
             </span>
-            {col.description && (
+            {(col.description || col.formula) && (
               <span className="inline-flex">
-                <HeaderInfoTip label={col.label} text={col.description} highlight onOpenChange={setInfoOpen} />
+                <HeaderInfoTip label={col.label} text={col.description} formulas={columnFormulas(col)} highlight onOpenChange={setInfoOpen} />
               </span>
             )}
           </span>

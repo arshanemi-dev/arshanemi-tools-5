@@ -13,9 +13,10 @@ import { isHexColor } from '@/data/templateSchema';
 // they go in `style` (as PlatformBadge's colours do) — no class can hold
 // them. With a text colour the name and sub value are that colour, faded;
 // a negative main value stays red either way. `description` = the card's
-// Hover Description (Template Settings › Title Card) — an ⓘ beside the name.
+// Hover Description (Template Settings › Title Card) — an ⓘ beside the name,
+// which also shows `formulas` ([{ label, text }] — its main and sub value's).
 export default function KpiCard({
-  name, description = '', mainDisplay, mainRaw, subDisplay, format = 'money', signed = false, textColor, bgColor,
+  name, description = '', formulas = [], mainDisplay, mainRaw, subDisplay, format = 'money', signed = false, textColor, bgColor,
   editMode = false, currentId, items, hiddenIds, onSwapWith, onHide,
 }) {
   const neg = signed && Number(mainRaw) < 0;
@@ -37,7 +38,7 @@ export default function KpiCard({
       <div className={`flex items-start justify-between gap-2 ${editMode ? 'pr-10' : ''}`}>
         <span className={`inline-flex min-w-0 items-center gap-0.5 text-sm ${ownText ? 'opacity-80' : 'text-muted'}`}>
           {name}
-          {String(description || '').trim() && <HeaderInfoTip label={name} text={description} onDark={false} />}
+          {(String(description || '').trim() || formulas.some((f) => String(f.text || '').trim())) && <HeaderInfoTip label={name} text={description} formulas={formulas} onDark={false} />}
         </span>
         {subDisplay != null&& subDisplay != 0&& subDisplay !== '' && (
           <span className={`text-sm font-medium ${ownText ? 'opacity-70' : 'text-subtle'}`}>{subDisplay}</span>

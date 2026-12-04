@@ -15,6 +15,8 @@ import {
 } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import { Chip } from './HeaderGroupsRow';
 import { matches } from './HeaderMappingTable';
+import CombineToggle from './CombineToggle';
+import { COMBINE_KEY, canCombine } from '@/lib/profitLoss/combineMode';
 import InlineTable, { CellArea, CellInput, CellSelect, FormulaNoteCell, FormulaNoteText, Muted, Tag } from './InlineTable';
 import { FORMULA_NOTE_MAX, joinFormulaText, splitFormulaText } from '@/lib/profitLoss/formulaNote';
 import ReadsFromCell, { ReadsChips } from './ReadsFromCell';
@@ -294,6 +296,9 @@ export default function HeaderMarketplaceTable({
           <Tag>{TYPE_LABEL[h.type] || h.type}</Tag>
           {h.type !== 'date' && h.format && <Tag>{h.format}</Tag>}
           {isHiddenOf(h.id) && <Tag title="Hidden on the dashboard">hidden</Tag>}
+          {canCombine(h) && (
+            <CombineToggle header={h} onChange={(mode) => setConfig((c) => withHeaderUpdate(c, h.id, { [COMBINE_KEY]: mode }))} />
+          )}
         </span>
         {notes(h.details)}
       </span>

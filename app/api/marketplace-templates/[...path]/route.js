@@ -33,7 +33,9 @@ async function forward(req, params, method) {
     // Any write here can change what the dashboard shows — and one that
     // failed on the way back may still have landed on the hub — so the cached
     // copy (lib/liveTemplates.js) is dropped either way.
-    if (method !== 'GET') await invalidateLiveTemplates()
+    // A write to one version (/[id]/versions/[vid]…) drops that version's
+    // own copy too — a seller may be on it.
+    if (method !== 'GET') await invalidateLiveTemplates(Array.isArray(path) && path[1] === 'versions' ? String(path[2] || '').toLowerCase() || null : null)
   }
 }
 

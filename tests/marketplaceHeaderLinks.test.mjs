@@ -147,7 +147,10 @@ test('the dashboard: the Our Header shows the marketplace header value and its o
     meta: { 'Order Id': `A${i}`, Status: s },
   }));
   assert.equal(resolveTemplate(amazon, { canonicalRows: amazonRows }).tableRows[0].cells[CANCELLED.id].raw, 3);
-  assert.equal(resolveTemplate(global, { canonicalRows: amazonRows }).tableRows[0].cells[CANCELLED.id].raw, 0); // without the marketplace: first with a value
+  // Without a marketplace picked too: every row is Amazon's (its Account
+  // Name), so the row reads Amazon_Cancelled — no longer Meesho's 0 for
+  // being first (resolveTemplate computeScope, combineMode.js).
+  assert.equal(resolveTemplate(global, { canonicalRows: amazonRows }).tableRows[0].cells[CANCELLED.id].raw, 3);
 });
 
 test('deleting a title card or graph takes it off every tab', () => {
@@ -325,4 +328,18 @@ test('adding a header: marketplaces first, then the name — the Our Header and 
   const formula = withOurHeaderAdded(base(), form('Margin', 'formula'), ['mp_me']);
   assert.deepEqual(formula.subs, []);
   assert.ok(byName(formula.config, 'Margin'));
+});
+
+test('the dashboard ⓘ: a Formula header shows its formula; a common header the open marketplace’s own one, named', () => {
+  let config = withMarketplaceHeaderAdded(base(), CANCELLED.id, MEESHO.id, { formula: 'COUNT([Status], "Cancelled")' }).config;
+  config = withMarketplaceHeaderAdded(config, CANCELLED.id, AMAZON.id, { formula: '=COUNT([Status], "Canceled")' }).config;
+  const { marketplaces: _m, ...global } = config;
+  const meesho = byName(effectiveConfig(global, { marketplace: { name: 'Meesho' }, fileSlots: [] }, null, MEESHO.id), 'Cancelled');
+  assert.equal(meesho.infoFormula, 'COUNT([Status], "Cancelled")');
+  assert.match(meesho.infoFormulaFrom, /^Meesho/);
+  const amazon = byName(effectiveConfig(global, { marketplace: { name: 'Amazon' }, fileSlots: [] }, null, AMAZON.id), 'Cancelled');
+  assert.equal(amazon.infoFormula, 'COUNT([Status], "Canceled")'); // its own marketplace's, without the "="
+  const sub = byName(effectiveConfig(global, { marketplace: { name: 'Meesho' }, fileSlots: [] }, null, MEESHO.id), meesho.infoFormulaFrom);
+  assert.equal(sub.infoFormula, 'COUNT([Status], "Cancelled")'); // a Formula header: its own
+  assert.equal(sub.infoFormulaFrom, '');
 });

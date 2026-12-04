@@ -163,6 +163,8 @@ export default function DetailsTable({
     key: h.id,
     label: h.name,
     description: h.description || '',
+    formula: h.infoFormula || '',
+    formulaFrom: h.infoFormulaFrom || '',
     type: h.format === 'text' ? 'text' : 'num',
     numeric: isNumberHeader(h),
     sticky: i === 0,

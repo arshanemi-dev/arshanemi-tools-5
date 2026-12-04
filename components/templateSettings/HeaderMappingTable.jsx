@@ -7,8 +7,12 @@ import { isColumnMapped, mappedColumnsByHeader, marketplaceColumns } from '@/lib
 import { DEFAULT_LIST_SORT, sortItems } from '@/lib/profitLoss/listSort';
 import { isFixedHeader } from '@/data/fixedHeaders';
 import { linkOf } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { canCombine } from '@/lib/profitLoss/combineMode';
+import CombineToggle from './CombineToggle';
 // The "Our Headers" column: Our Headers mapped into another Our Header
-// (header.fromHeaders — its value is the first of them with one; see
+// (header.fromHeaders — on a sheet row its value is the first of them with
+// one; on a dashboard row, its marketplace's own, or several added up /
+// averaged by its Sum / Avg buttons; see
 // resolveTemplate rowValueReader). Its ticks share `checked` with the
 // marketplace columns, under this id in place of a marketplace's.
 export const OURS_ID = '__ours__';
@@ -108,7 +112,9 @@ function Check({ checked, onChange, label, disabled }) {
 // `groupTag(id)` names the group of a header in one of the admin's own
 // groups, shown beside it. `isHiddenOf(id)` / `onToggleHidden(id)` drive
 // each Our Header's Show / Hide switch (left out while they're null — the
-// groups not loaded yet).
+// groups not loaded yet). `onCombine(id, 'sum' | 'avg')` drives each main
+// header's Sum / Avg buttons (lib/profitLoss/combineMode.js) — how it adds
+// up its marketplaces; left out while null.
 //
 // `oursColumns` ([{ id, name, ids: Set }] — one per ticked group, or null
 // before the groups load) splits the "Our Headers" column into one column
@@ -123,7 +129,7 @@ function Check({ checked, onChange, label, disabled }) {
 // height to the other (the column heads and their filters always stay).
 // `full` — the section is in Full Page: with both blocks on, each takes a
 // share of the screen height instead of a fixed box.
-export default function HeaderMappingTable({ headers, marketplaces, activeId, onSelect, checked, onToggleCheck, onUnmap, onRename, onDelete, busy = false, ourQuery, ourSort = DEFAULT_LIST_SORT, onOurSort = () => {}, groupFilter = null, oursColumns = null, shownMarketplaceIds = null, showMapped = true, showUnmapped = true, onViewMapped = null, full = false, groupTag = () => '', isHiddenOf = null, onToggleHidden = null }) {
+export default function HeaderMappingTable({ headers, marketplaces, activeId, onSelect, checked, onToggleCheck, onUnmap, onRename, onDelete, busy = false, ourQuery, ourSort = DEFAULT_LIST_SORT, onOurSort = () => {}, groupFilter = null, oursColumns = null, shownMarketplaceIds = null, showMapped = true, showUnmapped = true, onViewMapped = null, full = false, groupTag = () => '', isHiddenOf = null, onToggleHidden = null, onCombine = null }) {
   const [colSort, setColSort] = useState(null); // { id, dir } — the marketplace column the table is sorted on
   const [oursSorts, setOursSorts] = useState({}); // { [ours column key]: 'asc' | 'desc' } — each Our Headers column's own list
   const [filters, setFilters] = useState({}); // { [column]: { values: [header name, ...] } | null }
@@ -311,6 +317,7 @@ export default function HeaderMappingTable({ headers, marketplaces, activeId, on
                 )}
               </span>
             </label>
+            {onCombine && canCombine(h) && <CombineToggle header={h} onChange={(mode) => onCombine(h.id, mode)} />}
             {isHiddenOf && onToggleHidden && <ShowSwitch hidden={isHiddenOf(h.id)} onToggle={() => onToggleHidden(h.id)} name={h.name} />}
             {h.reserved ? (
               <span title={`${isFixedHeader(h) ? 'Built-in' : 'Required'} header — can’t be renamed or deleted`} className="shrink-0 p-1 text-subtle"><Lock size={12} /></span>

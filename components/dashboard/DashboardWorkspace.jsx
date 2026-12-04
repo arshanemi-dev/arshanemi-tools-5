@@ -25,6 +25,7 @@ import { downloadTab } from '@/lib/profitLoss/exportTemplate';
 import { tabExportView, tabShownHeaders, transactionsExportView } from '@/lib/profitLoss/exportView';
 import { listCompanies, saveCompany, listExtractedRows } from '@/lib/profitLoss/apiClient';
 import { useDashboardSettings } from '@/lib/profitLoss/useDashboardSettings';
+import { useTemplateVersion } from '@/lib/profitLoss/templateVersion';
 import { applyLayout, emptySection } from '@/lib/profitLoss/layoutSections';
 import { stripSectionOf } from '@/lib/profitLoss/positionDraft';
 import { partShownIds } from '@/lib/profitLoss/tabParts';
@@ -114,6 +115,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // (TemplatesLoadError) instead of "No marketplaces yet".
   const {
     templates, globalConfig, headerGroups, templatesReady, templatesChecked, templatesCurrent, templatesError, retryTemplates,
+    templateVersion, liveVersion, versionGone,
   } = useLiveTemplates({ addToast });
 
   // Each SKU's DEFAULT costs ({ [sku]: { cogs, costGst, finalCost,
@@ -163,6 +165,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     dropLegacySkuCosts,
     extractedData, onExtractedDataChange,
     adsLedger, onAdsLedgerChange,
+    templateVersion: accountVersion, saveTemplateVersion,
   } = useDashboardSettings({
     ads: pending.ads,
     dateRange: pending.dateRange,
@@ -182,6 +185,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   useEffect(() => {
     if (legacyMoved) dropLegacySkuCosts();
   }, [legacyMoved, dropLegacySkuCosts]);
+  // The template version this account is on: kept in step with the account
+  // here too (a signed-in seller stays on it until Upgrade in Position
+  // Settings › Template Version — lib/profitLoss/templateVersion.js).
+  useTemplateVersion({
+    loggedIn, settingsLoaded, templatesCurrent, shown: templateVersion, live: liveVersion, versionGone,
+    account: accountVersion, saveAccount: saveTemplateVersion, addToast,
+  });
   // The marketplaces in the user's own order, without the ones they took
   // off (Position Settings — layout.marketplaces) — what the toolbar's
   // Market Place picker offers; every one of them if none is left.

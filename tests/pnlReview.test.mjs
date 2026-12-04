@@ -133,7 +133,9 @@ test('worked out on Meesho rows: returns come off the sales, stock that came bac
   const eff = effectiveConfig(all, marketplaceConfigOf(mp), null, mp.id);
   const row = (id, status, sale, ret, settle, cost) => ({
     orderId: id, sku: 'S1', company: 'Meesho_Test', skuCost: { cogs: cost, otherExpense: 10, costGst: 5 },
-    meta: { 'Sub Order No': id, 'Supplier SKU': 'S1', 'Live Order Status': status, 'Total Sale Amount (Incl. Shipping & GST)': sale, 'Total Sale Return Amount (Incl. Shipping & GST)': ret, 'Final Settlement Amount': settle, 'Product GST %': 5 },
+    // a Payment File row: paid, so it has its payout's Transaction ID (P&L
+    // Check maps it into Transaction-Id — costs are then of paid orders only)
+    meta: { 'Sub Order No': id, 'Transaction ID': `T-${id}`, 'Supplier SKU': 'S1', 'Live Order Status': status, 'Total Sale Amount (Incl. Shipping & GST)': sale, 'Total Sale Return Amount (Incl. Shipping & GST)': ret, 'Final Settlement Amount': settle, 'Product GST %': 5 },
   });
   const rows = [
     row('a1', 'Delivered', 400, 0, 300, 100),
@@ -365,4 +367,86 @@ test('Tabs: each P&L tab gets its headers, Title Cards and Total row; a marketpl
   const off = withPnlColumnOff(all, col.key, col.tabId, col.id);
   assert.ok(!off.overviewTabs.find((o) => o.id === col.tabId).headerIds.includes(col.id));
   assert.ok(off.headers.some((h) => h.id === col.id));
+});
+
+// ── Sum / Avg, Flipkart's Net Sales, a SKU on two marketplaces ──────────────
+
+const applied = () => {
+  const config = fixture(); // one fixture: Sum / Avg suggestions are per header id
+  return withMarketplaceHeaderLinks(withPnlChanges(config, items(planPnlReview(config)).map((i) => i.id)));
+};
+// A marketplace's sheet column by its plain name — the name a row's meta has.
+const columnNamed = (config, mpName, label) => {
+  const mp = config.marketplaces.find((m) => m.name === mpName);
+  const plain = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return marketplaceColumns(marketplaceConfigOf(mp)).find((c) => plain(c.name.split(/\r?\n|=/)[0]) === plain(label)).name;
+};
+const flipkartRow = (config, id, values) => ({
+  orderId: id, sku: 'S1', company: 'Flipkart_Test', skuCost: { cogs: 100, otherExpense: 10, costGst: 5 },
+  meta: Object.fromEntries(Object.entries({ 'Order item ID': id, 'NEFT ID': `N-${id}`, 'Seller SKU': 'S1', ...values }).map(([k, v]) => [columnNamed(config, 'Flipkart', k), v])),
+});
+// Row 4 of the July sample: ₹264 sale, ₹51 offer Flipkart pays, −₹31.62 your share of it.
+const SAMPLE = {
+  'Bank Settlement Value (Rs.)': 279.401, 'Sale Amount (Rs.)': 264, 'Total Offer Amount (Rs.)': 51, 'My share (Rs.)': -31.62,
+  'Marketplace Fee (Rs.)': -2, 'TCS (Rs.)': -1.349, 'TDS (Rs.)': -0.27, 'GST on MP Fees (Rs.)': -0.36, 'Protection Fund (Rs.)': 0, 'Refund (Rs.)': 0,
+};
+
+test('Sum / Avg: every main header gets one — counts and amounts Sum, % and per-order values Avg', () => {
+  const plan = planPnlReview(fixture());
+  const item = (name) => items(plan).find((i) => i.kind === 'combine' && i.title === name);
+  assert.equal(item('All Orders').next, 'Sum');
+  assert.equal(item('Net Sales').next, 'Sum');
+  assert.equal(item('Final P&L').next, 'Sum');
+  assert.equal(item('Delivered Cust Return %').next, 'Avg');
+  assert.equal(item('FP&L Per Order (Dispatched)').next, 'Avg'); // a money format, but per order
+  assert.match(item('FP&L Per Order (Dispatched)').current, /not set \(Sum by default\)/);
+  assert.ok(!items(plan).some((i) => i.kind === 'combine' && /^Meesho_|^Flipkart_|^Myntra_/.test(i.title)), 'never on a marketplace’s own header');
+  assert.ok(!items(plan).some((i) => i.kind === 'combine' && ['Satyam', '1'].includes(i.title)), 'never on one Clean Up lists');
+
+  const all = applied();
+  const our = (name) => all.headers.find((h) => h.name === name);
+  assert.equal(our('All Orders').combine, 'sum');
+  assert.equal(our('Profit Contribution %').combine, 'avg');
+  assert.equal(our('Sold Product Cost').combine, 'sum'); // made here — with its Sum already
+  assert.deepEqual(items(planPnlReview(all)).filter((i) => i.kind === 'combine').map((i) => i.title), []);
+});
+
+test('Flipkart Net Sales holds the offer Flipkart pays and your share of it; Meesho’s fees leave Recovery out', () => {
+  const plan = planPnlReview(fixture());
+  assert.equal(plan.items.get('f:flipkart:Net Sales').next, 'IF(COUNT([Account Name], "Flipkart*") > 0, SUM([Flipkart_Order Wise Settlement])-SUM([Flipkart_Total MP Fees])-SUM([Flipkart_TCS In])-SUM([Flipkart_TDS In])-SUM([Flipkart_Marketplace GST In])-SUM([Flipkart_Claim Amount]), 1/0)');
+  assert.doesNotMatch(plan.items.get('f:meesho:MP Fees Order Wise').next, /Recovery/); // no Recovery header in this setup
+  const withRecovery = withOurHeaderAdded(fixture(), makeHeader({ name: 'Recovery', type: 'number', source: 'manual' }), fixture().marketplaces.map((m) => m.id)).config;
+  assert.match(planPnlReview(withRecovery).items.get('f:meesho:MP Fees Order Wise').next, /-SUM\(\[Meesho_Recovery\]\)/);
+
+  const all = applied();
+  const mp = all.marketplaces.find((m) => m.name === 'Flipkart');
+  const eff = effectiveConfig(all, marketplaceConfigOf(mp), null, mp.id);
+  const a = resolveTemplate(eff, { canonicalRows: [flipkartRow(all, 'OI1', SAMPLE)] }).aggregate;
+  assert.equal(a['Dispatch Amount'], 264);
+  assert.equal(a['Net Sales'], 283.38); // 264 + 51 − 31.62 — the settlement before fees, taxes and claims
+  assert.equal(a['Order Wise Settlement'], 279.401);
+});
+
+test('a SKU sold on Meesho and Flipkart: one row, each marketplace on its own orders, then added up', () => {
+  const all = applied();
+  const ms = all.marketplaces.find((m) => m.name === 'Meesho');
+  // Both marketplaces' file mappings, so each one's rows can be read.
+  const fl = all.marketplaces.find((m) => m.name === 'Flipkart');
+  const both = { ...marketplaceConfigOf(ms), fileSlots: [...marketplaceConfigOf(ms).fileSlots, ...marketplaceConfigOf(fl).fileSlots] };
+  const eff = effectiveConfig(all, both, null, ms.id);
+  const meesho = {
+    orderId: 'a1', sku: 'S1', company: 'Meesho_Test', skuCost: { cogs: 100, otherExpense: 10, costGst: 5 },
+    meta: { 'Sub Order No': 'a1', 'Transaction ID': 'T-a1', 'Supplier SKU': 'S1', 'Live Order Status': 'Delivered', 'Total Sale Amount (Incl. Shipping & GST)': 400, 'Total Sale Return Amount (Incl. Shipping & GST)': 0, 'Final Settlement Amount': 300, 'Product GST %': 5 },
+  };
+  const out = resolveTemplate(eff, { canonicalRows: [meesho, flipkartRow(all, 'OI1', SAMPLE)] });
+  assert.equal(out.tableRows.length, 1); // one SKU, one row
+  const [row] = out.tableRows;
+  const v = (name) => row.cells[all.headers.find((h) => h.name === name).id].raw;
+  assert.equal(v('Meesho_All Orders'), 1);
+  assert.equal(v('Flipkart_All Orders'), 1);
+  assert.equal(v('All Orders'), 2); // Sum
+  assert.equal(v('Meesho_Net Sales'), 400);
+  assert.equal(v('Flipkart_Net Sales'), 283.38);
+  assert.equal(v('Net Sales'), 683.38); // Sum
+  assert.equal(v('Order Wise Settlement'), 579.401);
 });

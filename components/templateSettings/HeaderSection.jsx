@@ -317,6 +317,10 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     addToast(`Header renamed to “${name.trim()}”${usages}`);
   };
 
+  // A main header's Sum / Avg buttons — how it adds up its marketplaces
+  // (lib/profitLoss/combineMode.js). Into the draft like any edit.
+  const setCombine = (id, mode) => setConfig((c) => withHeaderUpdate(c, id, { combine: mode }));
+
   const cleanupAutoImported = () => {
     const { config: next, removed, kept } = withoutAutoImported(config, mappedIds);
     setConfig(next);
@@ -624,6 +628,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
           groupTag={groupTag}
           isHiddenOf={groupsReady ? headerGroups.isHidden : null}
           onToggleHidden={groupsReady ? toggleHidden : null}
+          onCombine={setCombine}
           ourSort={sort}
           onOurSort={setSort}
           marketplaces={marketplaces || []}

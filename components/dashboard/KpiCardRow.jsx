@@ -4,6 +4,13 @@ import KpiCard from './KpiCard';
 import { HL_BOX, isHighlighted, usePreviewHighlight } from './previewHighlight';
 import { MAX_CARDS_PER_ROW } from '@/data/templateSchema';
 
+// A card's main and sub value formulas, for its ⓘ (a number / text value isn't one).
+const valueFormula = (v) => (v?.type === 'formula' || !v?.type ? String(v?.formula || '').trim().replace(/^=s*/, '') : '');
+const cardFormulas = (card) => [
+  { label: 'Main value', text: valueFormula(card.mainValue) },
+  { label: 'Under it', text: valueFormula(card.subValue) },
+].filter((x) => x.text);
+
 // A short line still splits into at least this many slots (the default Cards
 // per row), so one or two cards don't stretch across the whole screen.
 const MIN_SLOTS = 4;
@@ -41,6 +48,7 @@ export default function KpiCardRow({ cards = [], values = {}, editMode = false, 
             <KpiCard
               name={card.name}
               description={card.description}
+              formulas={cardFormulas(card)}
               mainDisplay={v.main?.display}
               mainRaw={v.main?.raw}
               subDisplay={v.sub?.display}

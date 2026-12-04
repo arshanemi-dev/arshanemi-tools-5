@@ -23,6 +23,7 @@ const KIND = {
   formula: ['Formula', 'bg-accent/10 text-foreground'],
   shared: ['Formula', 'bg-accent/10 text-foreground'],
   format: ['Format', 'bg-card-hover text-muted'],
+  combine: ['Sum / Avg', 'bg-link/10 text-link'],
   description: ['Description', 'bg-card-hover text-muted'],
   rename: ['Name', 'bg-card-hover text-muted'],
   card: ['Title Card', 'bg-accent/10 text-foreground'],
