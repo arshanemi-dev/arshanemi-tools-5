@@ -350,7 +350,7 @@ export default function AccountNamesSection({ marketplaces = [], actionsSlot = n
                   <Tag size={12} />
                 </span>
                 <span
-                  className="flex-1 min-w-0 font-mono text-[12px] font-semibold text-foreground break-all leading-snug"
+                  className="flex-1 min-w-0 font-mono text-[12px] text-foreground break-all leading-snug"
                   title={c.company}
                 >
                   {c.company}

@@ -88,7 +88,7 @@ export default function HeaderImportModal({ diff, onClose, onApply }) {
             <button type="button" onClick={() => decideAll('accept')} className="inline-flex items-center gap-1 rounded-full border border-action px-3 py-1 text-[12px] font-semibold text-action hover:bg-action-soft">
               <Check size={12} /> Accept all
             </button>
-            <button type="button" onClick={() => decideAll('decline')} className="inline-flex items-center gap-1 rounded-full border border-divider-light px-3 py-1 text-[12px] font-semibold text-foreground hover:bg-card-hover">
+            <button type="button" onClick={() => decideAll('decline')} className="inline-flex items-center gap-1 rounded-full border border-divider-light px-3 py-1 text-[12px] text-foreground hover:bg-card-hover">
               <X size={12} /> Decline all
             </button>
           </span>

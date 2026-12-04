@@ -522,7 +522,7 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
             <p className="mt-1 max-w-md text-sm text-muted">Add one, or add Meesho, Flipkart, Myntra and Amazon with all their files and headers from the payment templates.</p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" onClick={openSeed} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-4 py-2 text-sm font-semibold text-foreground hover:bg-card-hover">
+            <button type="button" onClick={openSeed} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-4 py-2 text-sm text-foreground hover:bg-card-hover">
               <Wand2 size={15} /> Add from Payment Templates
             </button>
             <button type="button" onClick={addMarketplace} className="inline-flex items-center gap-1.5 rounded-full bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-action-hover">

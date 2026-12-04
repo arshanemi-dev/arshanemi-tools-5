@@ -314,7 +314,7 @@ export default function ProfileContent() {
 
           {/* Address */}
           <div className="bg-card rounded-2xl border border-divider p-6">
-            <h3 className="text-sm font-semibold text-foreground mb-4">Address <span className="font-normal text-subtle">(Optional)</span></h3>
+            <h3 className="text-sm text-foreground mb-4">Address <span className="font-normal text-subtle">(Optional)</span></h3>
             {editing ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
                 <FormField label="Line 1" name="address1" value={form.address1} onChange={(e) => set('address1', e.target.value)} placeholder="Line 1" />

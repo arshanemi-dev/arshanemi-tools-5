@@ -121,7 +121,7 @@ export default function MergedCommonHeadersTable({ canonicalRows = [], config = 
             type="button"
             onClick={handleExportCsv}
             disabled={!filteredRows.length}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-divider bg-surface px-3 py-1.5 text-[12px] font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-divider bg-surface px-3 py-1.5 text-[12px] text-foreground hover:bg-card-hover disabled:opacity-50"
           >
             <Download size={13} /> Export Merged CSV
           </button>

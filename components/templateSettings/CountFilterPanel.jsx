@@ -56,7 +56,7 @@ export default function CountFilterPanel({ columns = [], initialColumn = '', ini
           onChange={(e) => setFn(e.target.value)}
           aria-label="Operator"
           title={FNS.find(([id]) => id === fn)?.[2]}
-          className="h-8 rounded-lg border border-divider bg-background px-2 text-[12.5px] font-semibold text-foreground focus:border-accent focus:outline-none"
+          className="h-8 rounded-lg border border-divider bg-background px-2 text-[12.5px] text-foreground focus:border-accent focus:outline-none"
         >
           {FNS.map(([id, label, hint]) => <option key={id} value={id} title={hint}>{label}</option>)}
         </select>

@@ -90,7 +90,7 @@ function roleLabel(role) {
               {initial}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground truncate">{user?.name || 'Account'}</p>
+              <p className="text-sm text-foreground truncate">{user?.name || 'Account'}</p>
               <p className="text-xs text-subtle truncate">{user?.email}</p>
             </div>
           </div>

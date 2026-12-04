@@ -90,7 +90,7 @@ export default function PageGate({ access = 'signedIn', what = 'this page', chil
   if (!answer.allowed) {
     return (
       <Panel icon={Lock} title={`No access to ${what}`} text={access === 'master' ? 'Only the master admin can open this page.' : 'Ask the master admin for access to Template Settings.'}>
-        <Link href="/profit-loss" className="inline-flex items-center gap-1.5 rounded-full border border-divider-light px-4 py-2 text-sm font-semibold text-foreground hover:bg-card-hover">
+        <Link href="/profit-loss" className="inline-flex items-center gap-1.5 rounded-full border border-divider-light px-4 py-2 text-sm text-foreground hover:bg-card-hover">
           <ArrowLeft size={15} /> Back to dashboard
         </Link>
       </Panel>
