@@ -10,7 +10,7 @@ import {
 } from '@/lib/profitLoss/versionMarketplaces';
 import useGlobalTemplateDraft from './useGlobalTemplateDraft';
 import useVersionMarketplace from './useVersionMarketplace';
-import BuilderSidebar, { GLOBAL_SECTIONS } from './BuilderSidebar';
+import BuilderSidebar, { GLOBAL_SECTIONS, SHOW_MARKETPLACE_RAIL } from './BuilderSidebar';
 import GlobalSectionPicker from './GlobalSectionPicker';
 import BuilderPreview from './BuilderPreview';
 import HeaderSection from './HeaderSection';
@@ -257,8 +257,9 @@ export default function TemplateBuilder() {
             <div>
               <h2 className="text-lg font-bold text-foreground">Nothing selected</h2>
               <p className="mt-1 max-w-sm text-sm text-muted">
-                Pick Global Settings to edit Headers/Tabs/Graphs (shared by every marketplace), or pick/add a
-                marketplace to edit its files and column mapping.
+                {SHOW_MARKETPLACE_RAIL
+                  ? 'Pick Global Settings to edit Headers/Tabs/Graphs (shared by every marketplace), or pick/add a marketplace to edit its files and column mapping.'
+                  : 'Pick Global Settings to edit Headers/Tabs/Graphs (shared by every marketplace), or All Marketplaces to see every marketplace’s files and Header Ids.'}
               </p>
             </div>
             <div className="flex gap-2">
@@ -268,9 +269,11 @@ export default function TemplateBuilder() {
               <button type="button" onClick={openAll} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-5 py-2 text-sm text-foreground hover:bg-card-hover">
                 <Table size={15} /> All Marketplaces
               </button>
-              <button type="button" onClick={addMarketplace} className="inline-flex items-center gap-1.5 rounded-full bg-action px-5 py-2 text-sm font-semibold text-white hover:bg-action-hover">
-                <Store size={15} /> Add New Market Place
-              </button>
+              {SHOW_MARKETPLACE_RAIL && (
+                <button type="button" onClick={addMarketplace} className="inline-flex items-center gap-1.5 rounded-full bg-action px-5 py-2 text-sm font-semibold text-white hover:bg-action-hover">
+                  <Store size={15} /> Add New Market Place
+                </button>
+              )}
             </div>
           </div>
         ) : loadError ? (

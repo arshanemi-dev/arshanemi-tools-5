@@ -67,6 +67,14 @@ export const GLOBAL_SECTIONS = [
   { key: 'version', label: 'Version Page', anchor: 'section-version' },
 ];
 
+// The Market Place list (add / rename / delete / open a marketplace) and an
+// open marketplace's Files are hidden from the rail: every header is common
+// to every marketplace, an upload says which marketplace and file it is by
+// its own columns (the dashboard matches it — lib/profitLoss/fileTarget.js),
+// and All Marketplaces shows every marketplace's files and Header Ids.
+// `true` brings both back.
+export const SHOW_MARKETPLACE_RAIL = false;
+
 const MARKETPLACE_GROUPS = [
   {
     key: 'file', label: 'Files', anchor: 'section-market-place',
@@ -389,7 +397,7 @@ export default function BuilderSidebar({
   mobileOpen = false, onCloseMobile = () => {},
 }) {
   const isGlobal = activeArea === 'global';
-  const isMarketplace = activeArea === 'marketplace' && !!activeTemplateId;
+  const isMarketplace = SHOW_MARKETPLACE_RAIL && activeArea === 'marketplace' && !!activeTemplateId;
   const hasActive = isGlobal || isMarketplace;
 
   // Accordion — one section open at a time; all collapsed by default.
@@ -445,20 +453,22 @@ export default function BuilderSidebar({
           </div>
         </div>
 
-        <GlobalSettingsBlock active={isGlobal} onOpen={onOpenGlobal} />
-
         <AllMarketplacesBlock active={activeArea === 'all'} onOpen={() => { onOpenAll(); onCloseMobile(); }} />
 
-        <MarketplacesBlock
-          templates={templates}
-          activeId={isMarketplace ? activeTemplateId : null}
-          onSwitch={onSwitchTemplate}
-          onAdd={onAddMarketplace}
-          onRename={onRenameMarketplace}
-          onDelete={onDeleteMarketplace}
-          open={openKey === 'marketPlace'}
-          onToggle={() => toggle('marketPlace')}
-        />
+        <GlobalSettingsBlock active={isGlobal} onOpen={onOpenGlobal} />
+
+        {SHOW_MARKETPLACE_RAIL && (
+          <MarketplacesBlock
+            templates={templates}
+            activeId={isMarketplace ? activeTemplateId : null}
+            onSwitch={onSwitchTemplate}
+            onAdd={onAddMarketplace}
+            onRename={onRenameMarketplace}
+            onDelete={onDeleteMarketplace}
+            open={openKey === 'marketPlace'}
+            onToggle={() => toggle('marketPlace')}
+          />
+        )}
 
         {hasActive && (
           <>
