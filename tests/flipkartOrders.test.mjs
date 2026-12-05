@@ -70,5 +70,5 @@ test('the readers follow the template, and say when its mapping changed', () => 
   assert.equal(r.saleOf(one), 1250.5);
   const remapped = { headers: [orderIdH, sale, { ...fkSale, mappedFrom: { sheetHeaders: ['Sale Amount'] } }] };
   assert.notEqual(orderReaders(remapped).sig, r.sig);
-  assert.deepEqual(orderReaders({ headers: [] }), { sig: orderReaders({ headers: [] }).sig, orderIdOf: null, saleOf: null });
+  assert.deepEqual(orderReaders({ headers: [] }), { sig: orderReaders({ headers: [] }).sig, orderIdOf: null, saleOf: null, cancelledOf: null });
 });

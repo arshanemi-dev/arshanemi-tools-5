@@ -35,6 +35,19 @@ test('each order keeps its costs on one row: a came-back row first, else its fir
   assert.equal(costsOncePerOrder(two), two);
 });
 
+test('a cancelled row holds the cost before any other row — so "Dispatched Office Expense" takes it off', () => {
+  // RTO, then Cancelled: the cost sits on the Cancelled row
+  const rto = costsOncePerOrder([row('o1', { status: 'rto' }), row('o1', { status: 'cancelled' })]);
+  assert.deepEqual(rto.map((r) => r.skuCost.otherExpense), [undefined, 10]);
+  // Meesho's Orders file: its CANCELLED is in a column the row's own status
+  // never read (both rows say delivered) — the template's Status says it
+  const meta = (s) => ({ meta: { 'Reason for Credit Entry': s } });
+  const rows = [row('o2', meta('DELIVERED')), row('o2', meta('CANCELLED'))];
+  const cancelledOf = (r) => r.meta['Reason for Credit Entry'] === 'CANCELLED';
+  assert.deepEqual(costsOncePerOrder(rows, { cancelledOf }).map((r) => r.skuCost.otherExpense), [undefined, 10]);
+  assert.deepEqual(costsOncePerOrder(rows).map((r) => r.skuCost.otherExpense), [10, undefined]); // without it: the first row
+});
+
 test('a SKU with 6 orders, one of them on 2 rows, has 6 costs — in every table and in the engine', () => {
   const config = withFixedHeaders(makeEmptyGlobalConfig());
   const pc = config.headers.find((h) => h.fixedKey === 'cogs');
