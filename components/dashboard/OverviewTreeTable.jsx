@@ -205,21 +205,22 @@ export default function OverviewTreeTable({
     return { sku, size, account, key: rowCostKey(sku, account, size) };
   };
   // The SAVED value — its own, else the one it falls back to — never a
-  // greyed stand-in; nothing saved shows "—" (skuCosts.js boxCost). `cell` =
-  // the node's own cell: what its orders use while nothing is saved, told in
-  // the tooltip (fileRateOf).
+  // greyed stand-in; nothing saved shows "—" — or, in the GST % box, the
+  // marketplace file's rate its orders use (skuCosts.js boxCost). `cell` =
+  // the node's own cell (fileRateOf).
   const costInput = (target, field, name, cell = null) => {
     const { sku, size, account: company, key } = target;
     const accountName = costKeyParts(key).accountName;
     const account = accountName ? ` (${accountName})` : '';
-    const saved = boxCost(skuCosts, key, sku, company, size, field);
+    const fileRate = fileRateOf(field, cell);
+    const saved = boxCost(skuCosts, key, sku, company, size, field, fileRate);
     return (
       <CostCell
         value={saved.value}
-        hint={boxHint(field, key, saved.from, fileRateOf(field, cell))}
+        hint={boxHint(field, key, saved.from, fileRate)}
         onCommit={onCostChange && ((text) => {
-          // The value it shows, typed again on a line that only shows it — saved elsewhere: nothing to change.
-          if (saved.from !== key && saved.from && sameTyped(text, saved.value)) return;
+          // The value it shows, typed again on a line that only shows it (saved for another line, or the file's GST %): nothing to change.
+          if ((saved.file || (saved.from && saved.from !== key)) && sameTyped(text, saved.value)) return;
           order.hold();
           onCostChange(key, field, text);
         })}

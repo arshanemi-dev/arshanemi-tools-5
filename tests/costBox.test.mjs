@@ -9,20 +9,22 @@ import { boxCost, boxHint, costKey, repriceRows, sameTyped, withSkuCostField } f
 const line = costKey('S1', 'Meesho_AN', 'M'); // a line of one account, size M
 
 test('its own saved value, else the one it falls back to — both shown as values', () => {
-  assert.deepEqual(boxCost({ [line]: { cogs: 45 } }, line, 'S1', 'Meesho_AN', 'M', 'cogs'), { value: 45, from: line });
-  assert.deepEqual(boxCost({ S1: { cogs: 40 } }, line, 'S1', 'Meesho_AN', 'M', 'cogs'), { value: 40, from: 'S1' });
-  assert.deepEqual(boxCost({ S1: { gstPct: 12 } }, line, 'S1', 'Meesho_AN', 'M', 'gstPct'), { value: 12, from: 'S1' });
+  assert.deepEqual(boxCost({ [line]: { cogs: 45 } }, line, 'S1', 'Meesho_AN', 'M', 'cogs'), { value: 45, from: line, file: false });
+  assert.deepEqual(boxCost({ S1: { cogs: 40 } }, line, 'S1', 'Meesho_AN', 'M', 'cogs'), { value: 40, from: 'S1', file: false });
+  assert.deepEqual(boxCost({ S1: { gstPct: 12 } }, line, 'S1', 'Meesho_AN', 'M', 'gstPct', 5), { value: 12, from: 'S1', file: false }); // saved wins over the file
 });
 
-test('nothing saved → no value (the box shows "—"), whatever the orders carry', () => {
-  assert.deepEqual(boxCost({}, line, 'S1', 'Meesho_AN', 'M', 'cogs'), { value: undefined, from: '' });
-  assert.deepEqual(boxCost({ S2: { cogs: 9 } }, line, 'S1', 'Meesho_AN', 'M', 'cogs'), { value: undefined, from: '' });
+test('nothing saved: Product Cost shows "—" whatever its orders carry; Product GST % shows the file rate as its value', () => {
+  assert.deepEqual(boxCost({}, line, 'S1', 'Meesho_AN', 'M', 'cogs', 45), { value: undefined, from: '', file: false });
+  assert.deepEqual(boxCost({ S2: { cogs: 9 } }, line, 'S1', 'Meesho_AN', 'M', 'cogs'), { value: undefined, from: '', file: false });
+  assert.deepEqual(boxCost({}, line, 'S1', 'Meesho_AN', 'M', 'gstPct', 5), { value: 5, from: '', file: true });
+  assert.deepEqual(boxCost({}, line, 'S1', 'Meesho_AN', 'M', 'gstPct'), { value: undefined, from: '', file: false }); // no file rate either
 });
 
 test('the tooltip says where the value is saved, or what the orders use now', () => {
   assert.match(boxHint('cogs', line, line), /^Saved price — changing it recalculates/);
   assert.match(boxHint('cogs', line, 'S1'), /every size, every account/);
-  assert.match(boxHint('gstPct', line, '', 5), /use 5% from the marketplace file/);
+  assert.match(boxHint('gstPct', line, '', 5), /^5% from the marketplace file/);
   assert.match(boxHint('cogs', line, '', 45), /still carry 45 from when they were uploaded/);
   assert.match(boxHint('cogs', line, ''), /^Nothing saved — type a price/);
 });

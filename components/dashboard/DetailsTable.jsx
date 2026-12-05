@@ -242,21 +242,22 @@ export default function DetailsTable({
   // SKU + Size's price (skuCosts.js priceKeys). It shows the SAVED value —
   // its own, else the one it falls back to (the size in every account, the
   // account's, then the SKU's) — never a greyed stand-in; nothing saved
-  // shows "—" (boxCost). `cell` = the row's own cell for the column: what
-  // its orders use while nothing is saved, told in the tooltip (fileRateOf).
+  // shows "—" — or, in the GST % box, the marketplace file's rate its orders
+  // use (boxCost). `cell` = the row's own cell for the column (fileRateOf).
   const costInput = (row, field, name, cell = null) => {
     const own = row.sku ?? row.key; // an every-row table row carries its SKU
     const size = row.size || '';
     const sku = rowCostKey(own, row.company, size);
     const account = rowCostKey(own, row.company) !== own ? ` (${row.company})` : '';
-    const saved = boxCost(skuCosts, sku, own, row.company, size, field);
+    const fileRate = fileRateOf(field, cell);
+    const saved = boxCost(skuCosts, sku, own, row.company, size, field, fileRate);
     return (
       <CostCell
         value={saved.value}
-        hint={boxHint(field, sku, saved.from, fileRateOf(field, cell))}
+        hint={boxHint(field, sku, saved.from, fileRate)}
         onCommit={onCostChange && ((text) => {
-          // The value it shows, typed again on a line that only shows it — saved elsewhere: nothing to change.
-          if (saved.from !== sku && saved.from && sameTyped(text, saved.value)) return;
+          // The value it shows, typed again on a line that only shows it (saved for another line, or the file's GST %): nothing to change.
+          if ((saved.file || (saved.from && saved.from !== sku)) && sameTyped(text, saved.value)) return;
           order.hold();
           onCostChange(sku, field, text);
         })}
