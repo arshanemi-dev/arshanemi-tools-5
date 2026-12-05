@@ -54,7 +54,11 @@ export default function TemplateBuilder() {
   const sp = useSearchParams();
   const { addToast } = useToast();
 
-  const activeId = sp.get('t') || null;
+  // A marketplace's own Files page is hidden with the rail's Market Place list
+  // (BuilderSidebar SHOW_MARKETPLACE_RAIL): its address (?t=<marketplace id>,
+  // a bookmark, an old tab) opens All Marketplaces instead.
+  const requestedId = sp.get('t') || null;
+  const activeId = !SHOW_MARKETPLACE_RAIL && requestedId && requestedId !== 'global' && requestedId !== 'all' ? 'all' : requestedId;
   const isGlobal = activeId === 'global';
   const isAll = activeId === 'all';
   const marketplaceId = isGlobal || isAll ? null : activeId;
