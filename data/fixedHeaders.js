@@ -66,11 +66,12 @@ export const FIXED_HEADERS = [
     sheetAliases: ['COGS', 'Cost', 'Unit Cost', 'Product Cost', 'Cost Price', 'Purchase Price', 'Buy Price'],
   },
   {
-    // A rate, not a cost (`rate`): the product's GST %. Shown as its value on
-    // the dashboard (`noBox` — no box to type into); a rate can still come
-    // from the SKU Cost sheet. An order with one uses it; one without reads
-    // the marketplace file's GST % column the header is mapped to (Meesho's
-    // Product GST %, Flipkart's Item GST Rate).
+    // A rate, not a cost (`rate`): the product's GST %. Typed per SKU in its
+    // own box on the dashboard, like Product Cost, or brought by the SKU Cost
+    // sheet — changing it prices that SKU's orders again (skuCosts.js
+    // repriceRows), so Final Product Cost and the P&L follow. An order with
+    // one uses it; one without reads the marketplace file's GST % column the
+    // header is mapped to (Meesho's Product GST %, Flipkart's Item GST Rate).
     // A config that already has a "Product GST %" header adopts it in place.
     key: 'gstPct',
     id: 'hdr_product_gst_pct',
@@ -79,9 +80,8 @@ export const FIXED_HEADERS = [
     format: 'pct',
     rate: true,
     skuCost: true,
-    noBox: true,
     sheetAliases: ['GST %', 'GST Rate', 'GST Rate %', 'GST Percent'],
-    hint: 'The product’s GST % — from the SKU Cost sheet when it has one for the SKU, else the marketplace file’s GST % column it is mapped to.',
+    hint: 'The product’s GST % — typed per SKU on the dashboard or from the SKU Cost sheet, else the marketplace file’s GST % column it is mapped to.',
   },
   // `noBox`: shown as its value on the dashboard, never a box to type into —
   // the GST paid on the product is worked out (Product Cost × Product GST %,

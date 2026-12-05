@@ -15,7 +15,7 @@ import { levelStyle } from './overviewLevelStyles';
 import { HL_CELL, HL_HEAD, isHighlighted, usePreviewHighlight } from './previewHighlight';
 import { BLANK_VALUE, OVERVIEW_LEVEL_INDENT_PX, TREE_COL, ancestorKeys, filterTree, firstColumnSort, flattenTree, indexPathOf, sortTree } from '@/lib/profitLoss/overviewTree';
 import { activeFilters, cellNumber, cellPasses, cellText, columnOptions, columnRange, isNumberHeader } from '@/lib/profitLoss/columnFilter';
-import { costCellKey, costFieldOf, costKeyParts, fileRateOf, inheritedCost, isRealSku, isSkuHeader, isTextCostField, rowCostKey } from '@/lib/profitLoss/skuCosts';
+import { boxCost, boxHint, costCellKey, costFieldOf, costKeyParts, fileRateOf, isRealSku, isSkuHeader, isTextCostField, rowCostKey, sameTyped } from '@/lib/profitLoss/skuCosts';
 import { SIZE_KEY } from '@/lib/profitLoss/rowIdentity';
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributionsTree } from '@/lib/profitLoss/contribution';
@@ -204,17 +204,25 @@ export default function OverviewTreeTable({
       : n.fields?.size || '';
     return { sku, size, account, key: rowCostKey(sku, account, size) };
   };
-  // `cell` = the node's own cell — a GST % box with nothing typed shows the
-  // marketplace file's rate in it, greyed (fileRateOf).
+  // The SAVED value — its own, else the one it falls back to — never a
+  // greyed stand-in; nothing saved shows "—" (skuCosts.js boxCost). `cell` =
+  // the node's own cell: what its orders use while nothing is saved, told in
+  // the tooltip (fileRateOf).
   const costInput = (target, field, name, cell = null) => {
     const { sku, size, account: company, key } = target;
     const accountName = costKeyParts(key).accountName;
     const account = accountName ? ` (${accountName})` : '';
+    const saved = boxCost(skuCosts, key, sku, company, size, field);
     return (
       <CostCell
-        value={skuCosts[key]?.[field]}
-        fallback={inheritedCost(skuCosts, key, sku, company, size, field) ?? fileRateOf(field, cell)}
-        onCommit={onCostChange && ((text) => { order.hold(); onCostChange(key, field, text); })}
+        value={saved.value}
+        hint={boxHint(field, key, saved.from, fileRateOf(field, cell))}
+        onCommit={onCostChange && ((text) => {
+          // The value it shows, typed again on a line that only shows it — saved elsewhere: nothing to change.
+          if (saved.from !== key && saved.from && sameTyped(text, saved.value)) return;
+          order.hold();
+          onCostChange(key, field, text);
+        })}
         dirty={dirtyCells.has(costCellKey(key, field))}
         label={`${name} for ${sku}${size ? ` size ${size}` : ''}${account}`}
         text={isTextCostField(field)}

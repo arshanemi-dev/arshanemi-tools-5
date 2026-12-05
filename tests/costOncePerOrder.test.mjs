@@ -53,15 +53,15 @@ test('a SKU with 6 orders, one of them on 2 rows, has 6 costs — in every table
   assert.equal(skuRows[0].productCost, 900);
 });
 
-test('a cost column worked out by a formula shows its value — no typing box; a GST % box shows the file rate until one is typed', async () => {
+test('a cost column worked out by a formula shows its value — no typing box; Product Cost and Product GST % are boxes', async () => {
   const { costFieldOf, fileRateOf } = await import('../lib/profitLoss/skuCosts.js');
   const gstIn = { id: 'g', name: 'Product GST In', type: 'number', fixedKey: 'costGst' };
   assert.equal(costFieldOf(gstIn), null); // Product GST In is shown as its value on every marketplace — never a box
   assert.equal(costFieldOf({ id: 'p', name: 'Product Cost', type: 'number', fixedKey: 'cogs' }), 'cogs'); // a cost you type still has its box
-  assert.equal(costFieldOf({ id: 'r', name: 'Product GST %', type: 'number', fixedKey: 'gstPct' }), null); // the GST % is shown as its value too
+  assert.equal(costFieldOf({ id: 'r', name: 'Product GST %', type: 'number', fixedKey: 'gstPct' }), 'gstPct'); // the GST % is typed per SKU too
   assert.equal(costFieldOf({ ...gstIn, infoFormula: '([Product Cost]*[Product GST %])/100' }), null); // ← Meesho_Product GST In's formula
   assert.equal(costFieldOf({ ...gstIn, type: 'formula', formula: '[Product Cost]*0.05' }), null);
-  assert.equal(fileRateOf('gstPct', { raw: 5 }), 5); // the file's rate, greyed in the box
+  assert.equal(fileRateOf('gstPct', { raw: 5 }), 5); // the file's rate — told in the box's tooltip while nothing is saved
   assert.equal(fileRateOf('gstPct', { raw: '' }), null);
   assert.equal(fileRateOf('costGst', { raw: 7.5, total: 30, orders: 4 }), 7.5); // a cost cell is per order — its total kept apart
   assert.equal(fileRateOf('masterSku', { raw: 'M1' }), null); // text has none

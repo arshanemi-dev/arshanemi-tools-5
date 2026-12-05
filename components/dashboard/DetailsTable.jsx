@@ -13,7 +13,7 @@ import useFillHeight from './useFillHeight';
 import useHeldOrder from './useHeldOrder';
 import { HL_CELL, HL_HEAD, isHighlighted, usePreviewHighlight } from './previewHighlight';
 import { activeFilters, cellNumber, cellPasses, cellText, columnOptions, columnRange, isNumberHeader } from '@/lib/profitLoss/columnFilter';
-import { costCellKey, costFieldOf, fileRateOf, inheritedCost, isRealSku, isTextCostField, rowCostKey } from '@/lib/profitLoss/skuCosts';
+import { boxCost, boxHint, costCellKey, costFieldOf, fileRateOf, isRealSku, isTextCostField, rowCostKey, sameTyped } from '@/lib/profitLoss/skuCosts';
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributions } from '@/lib/profitLoss/contribution';
 import { withTotalRefs } from '@/lib/profitLoss/totalRefs';
@@ -238,24 +238,28 @@ export default function DetailsTable({
 
   const startFill = useCostFill(onCostFill && ((field, skus, text) => { order.hold(); onCostFill(field, skus, text); })); // Excel's fill handle on the cost boxes
   // A row's box edits its Account Name's value when the row is one account
-  // (rowCostKey), else its SKU's for every account — and shows the SKU's
-  // value greyed when that account has none of its own.
-  // A row with a Size edits that SKU + Size's price (skuCosts.js priceKeys)
-  // and shows greyed whatever it falls back to: the size in every account,
-  // the account's, then the SKU's.
-  // `cell` = the row's own cell for the column — a GST % box with nothing
-  // typed shows the marketplace file's rate in it, greyed (fileRateOf).
+  // (rowCostKey), else its SKU's for every account; a row with a Size, that
+  // SKU + Size's price (skuCosts.js priceKeys). It shows the SAVED value —
+  // its own, else the one it falls back to (the size in every account, the
+  // account's, then the SKU's) — never a greyed stand-in; nothing saved
+  // shows "—" (boxCost). `cell` = the row's own cell for the column: what
+  // its orders use while nothing is saved, told in the tooltip (fileRateOf).
   const costInput = (row, field, name, cell = null) => {
     const own = row.sku ?? row.key; // an every-row table row carries its SKU
     const size = row.size || '';
     const sku = rowCostKey(own, row.company, size);
     const account = rowCostKey(own, row.company) !== own ? ` (${row.company})` : '';
-    const fallback = inheritedCost(skuCosts, sku, own, row.company, size, field) ?? fileRateOf(field, cell);
+    const saved = boxCost(skuCosts, sku, own, row.company, size, field);
     return (
       <CostCell
-        value={skuCosts[sku]?.[field]}
-        fallback={fallback ?? null}
-        onCommit={onCostChange && ((text) => { order.hold(); onCostChange(sku, field, text); })}
+        value={saved.value}
+        hint={boxHint(field, sku, saved.from, fileRateOf(field, cell))}
+        onCommit={onCostChange && ((text) => {
+          // The value it shows, typed again on a line that only shows it — saved elsewhere: nothing to change.
+          if (saved.from !== sku && saved.from && sameTyped(text, saved.value)) return;
+          order.hold();
+          onCostChange(sku, field, text);
+        })}
         dirty={dirtyCells.has(costCellKey(sku, field))}
         label={`${name} for ${own}${size ? ` size ${size}` : ''}${account}`}
         text={isTextCostField(field)}

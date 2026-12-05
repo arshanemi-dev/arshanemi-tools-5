@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 const COMMIT_MS = 600; // a pause in typing this long hands the cost over
 
 const isBlank = (text) => String(text).trim() === '';
-const isNumber = (text) => !isBlank(text) && Number.isFinite(Number(text));
+const asNumber = (text) => Number(String(text).trim().replace(/\s*%$/, '')); // "5%" is 5 (a GST %)
+const isNumber = (text) => !isBlank(text) && Number.isFinite(asNumber(text));
 // Is what's in the box the cost that's already there?
-const sameCost = (text, value) => (isBlank(text) ? !Number.isFinite(value) : Number(text) === value);
+const sameCost = (text, value) => (isBlank(text) ? !Number.isFinite(value) : asNumber(text) === value);
 
 // One SKU's one DEFAULT cost, typed straight into the table — the body of a
-// cost header's cell (Product Cost, Product GST In, Final Product Cost,
+// cost header's cell (Product Cost, Product GST %, Final Product Cost,
 // Office Expense (Per Order) — data/fixedHeaders.js) on a SKU's row. No Save
 // button: the box keeps what is being typed to itself and hands it over
 // (`onCommit(text)`) once the typing pauses, on Enter, or on leaving the box
@@ -20,8 +21,10 @@ const sameCost = (text, value) => (isBlank(text) ? !Number.isFinite(value) : Num
 // a number is flagged and changes nothing (the box goes back to the cost on
 // leaving it).
 //
-// `value` = the SKU's default (a number, or nothing) — what its next upload
-// is priced at. `dirty` = handed over but not saved yet — the box stays
+// `value` = the SKU's SAVED value (a number, or nothing) — its own, or the
+// one it falls back to (skuCosts.js boxCost) — shown as a value, never
+// greyed; nothing saved shows "—". Changing it prices the SKU's orders
+// again, so the whole dashboard is worked out again (repriceRows). `dirty` = handed over but not saved yet — the box stays
 // tinted from the first keystroke until its own save lands
 // (lib/profitLoss/useSkuCosts.js). Just the box, centred in its cell — the
 // column's own total across the SKU's orders (each at the price it was
@@ -35,10 +38,9 @@ const sameCost = (text, value) => (isBlank(text) ? !Number.isFinite(value) : Num
 // marks the range being dragged over (`data-fill-on`, tinted here).
 // `text` = a text field (the Master SKU): any text is taken as typed, and
 // the box is wider.
-// `fallback` = the value this box falls back to when it has none of its own
-// (the SKU's value for every account, on a box for one Account Name) —
-// shown greyed as the placeholder.
-export default function CostCell({ value, onCommit, label, dirty = false, fill = null, text: isText = false, fallback = null }) {
+// `hint` = the tooltip: where the value is saved, or — nothing saved — what
+// the orders use now (skuCosts.js boxHint).
+export default function CostCell({ value, onCommit, label, dirty = false, fill = null, text: isText = false, hint = '' }) {
   const [text, setText] = useState(null); // what's being typed; null = showing `value`
   const timer = useRef(null);
   const waiting = useRef(null); // typed text not handed over yet
@@ -95,10 +97,10 @@ export default function CostCell({ value, onCommit, label, dirty = false, fill =
           onChange={(e) => onType(e.target.value)}
           onBlur={() => { flush(); setText(null); }}
           onKeyDown={(e) => { if (e.key === 'Enter') flush(); }}
-          placeholder={fallback != null && String(fallback) !== '' ? String(fallback) : '—'}
+          placeholder="—"
           aria-label={label}
           aria-invalid={bad || undefined}
-          title={bad ? 'Not a number — nothing is changed' : unsaved ? 'Edited — not saved yet' : isText ? 'Master SKU for this SKU' : 'Default price for this SKU — used for orders uploaded from now on'}
+          title={bad ? 'Not a number — nothing is changed' : unsaved ? 'Edited — not saved yet' : hint || (isText ? 'Master SKU for this SKU' : 'Saved for this SKU — changing it recalculates its orders')}
           className={`${isText ? 'w-40' : 'w-24 tabular-nums'} rounded-lg border px-2 py-1 text-sm focus:outline-none group-data-[fill-on]/fill:border-dashed group-data-[fill-on]/fill:border-action group-data-[fill-on]/fill:bg-action-soft ${
             bad ? 'border-neg bg-background' : unsaved ? 'border-link bg-link/10' : 'border-divider bg-background focus:border-accent'
           }`}
