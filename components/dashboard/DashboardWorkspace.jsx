@@ -8,7 +8,7 @@ import { useLiveTemplates } from '@/lib/profitLoss/useLiveTemplates';
 import { readAnyFile } from '@/lib/sheet/readAnyFile';
 import { downloadSkuCostTemplate } from '@/lib/sheet/skuCostTemplate';
 import { rowOverrideFor } from '@/lib/sheet/rowOverride';
-import { effectiveConfig } from '@/lib/profitLoss/effectiveConfig';
+import { effectiveConfig, readingConfig } from '@/lib/profitLoss/effectiveConfig';
 import { isShown } from '@/lib/profitLoss/headerGroups';
 import { marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
 import { rangeForPreset, todayISO } from '@/lib/profitLoss/dateRanges';
@@ -225,16 +225,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     [myMarketplaces, activeTemplateId],
   );
 
-  // Global Settings + the active marketplace's files and mappings — see
-  // lib/profitLoss/effectiveConfig.js. Every header carries its Show / Hide
-  // switch as `isHidden`: a hidden one is worked out, never a column
-  // (headerGroups.js).
-  const config = useMemo(
-    // Every marketplace too (`templates`): the dashboard shows every
-    // account's rows, and another marketplace's are read the way IT is mapped.
-    () => effectiveConfig(globalConfig, activeMarketplace?.config || (activeMarketplace ? {} : null), headerGroups, activeMarketplace?.id ?? null, templates),
-    [globalConfig, activeMarketplace, headerGroups, templates],
+  // Every header is common to every marketplace; the picked Market Place only
+  // decides what an upload WRITES: `writeConfig` = Global Settings + its files
+  // and mappings (lib/profitLoss/effectiveConfig.js) — the upload, the file
+  // check and the Sheet Debugger. Rows are READ with `config`, the same
+  // whichever marketplace is picked: each row by its own marketplace's
+  // mappings (readingConfig). Every header carries its Show / Hide switch as
+  // `isHidden`: a hidden one is worked out, never a column (headerGroups.js).
+  const writeConfig = useMemo(
+    () => effectiveConfig(globalConfig, activeMarketplace?.config || (activeMarketplace ? {} : null), headerGroups, activeMarketplace?.id ?? null),
+    [globalConfig, activeMarketplace, headerGroups],
   );
+  const config = useMemo(() => readingConfig(writeConfig, globalConfig, templates), [writeConfig, globalConfig, templates]);
 
   // Every tab the template defines, in template order.
   const allTabsSorted = useMemo(
@@ -882,7 +884,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     await nextPaint();
     let landed = false;
     try {
-      const slotDef = (config.fileSlots || []).find((s) => s.id === slotId);
+      const slotDef = (writeConfig.fileSlots || []).find((s) => s.id === slotId);
       const rowOverride = rowOverrideFor(slotDef);
       const marketplaceName = config.marketplace?.name || 'Marketplace';
       const tag = { brand, company: `${marketplaceName}_${brand}` };
@@ -901,7 +903,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         setDebugSlotId(slotId);
         let res;
         try {
-          const options = { slotDef, config, tag, fileName: file.name };
+          const options = { slotDef, config: writeConfig, tag, fileName: file.name }; // written the picked marketplace's way
           if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
             // PDF.js already uses its own worker; only the mapping goes to ours.
             const workbook = await readAnyFile(file, rowOverride);
@@ -984,7 +986,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       // went in (every file was turned down — the toasts say why): no window.
       setUploadStage((s) => (s && landed ? { ...s, step: loggedIn ? 'saving' : 'done' } : null));
     }
-  }, [addToast, config, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader, adsLedger, onAdsLedgerChange]);
+  }, [addToast, config, writeConfig, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader, adsLedger, onAdsLedgerChange]);
 
   // The window closes by itself a moment after its last step is done — a
   // failed save keeps it open (it offers Try again), and so does one still
@@ -1393,8 +1395,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 externalFile={debugFile}
                 externalSlotId={debugSlotId}
                 showPicker={false}
-                fileSlots={config.fileSlots || []}
-                headers={config.headers || []}
+                fileSlots={writeConfig.fileSlots || []}
+                headers={writeConfig.headers || []}
               />
             </div>
           )}
