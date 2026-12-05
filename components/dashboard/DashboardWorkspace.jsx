@@ -31,7 +31,7 @@ import { applyLayout, emptySection } from '@/lib/profitLoss/layoutSections';
 import { stripSectionOf } from '@/lib/profitLoss/positionDraft';
 import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
-import { marketplaceCostSheet, normalizeSkuCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
+import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { mergeAdsLedger } from '@/lib/profitLoss/adsLedger';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
 import { readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
@@ -382,10 +382,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // A Review / Reason set on the Transactions page (onReviewChange) changes
   // already-saved rows — those need saving too, upload or not.
   const [reviewEdited, setReviewEdited] = useState(false);
+  // A cost edited (repriceOrders, below) re-prices orders already saved — those need saving too.
+  const [costEdited, setCostEdited] = useState(false);
   const {
     status: rowSave, retry: retryRowSave, reset: resetRowSave, markStored: markRowsStored,
   } = useRowSaver({
-    enabled: loggedIn && !restoring && !restoreError && !merged.pending && !merged.error && (reviewEdited || uploads.some((u) => u.slotId !== RESTORED_SLOT_ID)),
+    enabled: loggedIn && !restoring && !restoreError && !merged.pending && !merged.error && (reviewEdited || costEdited || uploads.some((u) => u.slotId !== RESTORED_SLOT_ID)),
     rows: reviewedRows,
     orderIdHeader,
     transactionIdHeader,
@@ -952,9 +954,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         if (billing.charge) setUploadStage((s) => s && { ...s, charged: chargeSummary(billing.charge) });
         // The price an order is uploaded at: its SKU's default costs as they
         // stand right now are written onto the new rows — and onto the older
-        // rows of those same SKUs that had no price yet — and stay there
-        // (stampSkuCosts). A default changed after this prices the next
-        // upload, never these.
+        // rows of those same SKUs that had no price yet (stampSkuCosts). A
+        // cost edited later prices them again (repriceOrders).
         const skus = new Set(added.flatMap((a) => a.rows.map((r) => r.sku)));
         const readSize = sizeReader(sizeHeader, readHeaderFromRow); // priced by SKU + Size
         const priced = added.map((a) => ({ ...a, rows: stampSkuCosts(a.rows, skuCosts, null, readSize) }));
@@ -998,6 +999,33 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     return () => clearTimeout(t);
   }, [uploadDone]);
 
+  // A cost edited — typed in a box, filled down, or brought by an uploaded
+  // SKU Cost sheet (`edit` = { before, after } from useSkuCosts, undefined
+  // when nothing changed): the orders already on the dashboard that it
+  // covers take it at once (skuCosts.js repriceRows), so Product Cost, Final
+  // Product Cost and every P&L figure are worked out again — an order used
+  // to keep the price it was uploaded at whatever the box said. Those orders
+  // are saved again with their new price (costEdited → useRowSaver). An
+  // order with a more exact price of its own (its size's, its account's)
+  // keeps it.
+  const repriceOrders = useCallback((edit) => {
+    if (!edit) return;
+    const readSize = sizeReader(sizeHeader, readHeaderFromRow); // priced by SKU + Size, as at upload
+    setUploads((prev) => {
+      let changed = false;
+      const next = prev.map((u) => {
+        const rows = repriceRows(u.rows, edit.before, edit.after, readSize);
+        if (rows === u.rows) return u;
+        changed = true;
+        return { ...u, rows };
+      });
+      return changed ? next : prev;
+    });
+    setCostEdited(true);
+  }, [sizeHeader]);
+  const onCostEdit = useCallback((sku, field, text) => repriceOrders(onCostChange(sku, field, text)), [onCostChange, repriceOrders]);
+  const onCostFillEdit = useCallback((field, skus, text) => repriceOrders(onCostFill(field, skus, text)), [onCostFill, repriceOrders]);
+
   const onUploadSkuCost = useCallback(async (file) => {
     if (!file) return;
     setDebugFile(file);
@@ -1008,9 +1036,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       if (!fields.length) { addToast('No SKU cost columns found — the sheet needs a SKU column and the cost columns from Download SKU Cost', 'error'); return; }
       // Laid over what's already there, not swapped for it: a SKU the sheet
       // doesn't list keeps its costs, an emptied cell clears that one cost.
-      // Saved for a signed-in user, the same as a typed cost. These are the
-      // defaults: orders that already carry a price keep it.
-      applyCostSheet(costs);
+      // Saved for a signed-in user, the same as a typed cost — and the
+      // orders those costs cover are priced again (repriceOrders).
+      repriceOrders(applyCostSheet(costs));
       const skipped = unread ? ` · ${unread} cell${unread === 1 ? ' isn’t a number' : 's aren’t numbers'} — left as before` : '';
       addToast(count ? `Loaded costs for ${count} SKU${count === 1 ? '' : 's'}${skipped}` : `SKU Cost sheet read — it has no costs filled in${skipped}`, count ? 'success' : 'error');
     } catch (error) {
@@ -1018,7 +1046,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     } finally {
       setBusy(false);
     }
-  }, [addToast, applyCostSheet, calculations]);
+  }, [addToast, applyCostSheet, repriceOrders, calculations]);
 
   const onDownloadSkuTemplate = useCallback(async () => {
     // The active marketplace's part only: every SKU, SKU + Size and SKU +
@@ -1345,8 +1373,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 resolved={resolved}
                 layout={layout}
                 skuCosts={skuCosts}
-                onCostChange={onCostChange}
-                onCostFill={onCostFill}
+                onCostChange={onCostEdit}
+                onCostFill={onCostFillEdit}
                 dirtyKeys={dirtySkuKeys}
                 dirtyCostCells={dirtyCostCells}
                 myColumns={myColumnsFor(activeOverviewTab?.id, activeOverviewTab?.headerIds || [], false)}
@@ -1363,8 +1391,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 myColumns={myColumnsFor(activeTab?.id, activeTab?.headerIds || [])}
                 layout={layout}
                 skuCosts={skuCosts}
-                onCostChange={onCostChange}
-                onCostFill={onCostFill}
+                onCostChange={onCostEdit}
+                onCostFill={onCostFillEdit}
                 dirtyKeys={dirtySkuKeys}
                 dirtyCostCells={dirtyCostCells}
                 totalCount={canonicalRows.length}
