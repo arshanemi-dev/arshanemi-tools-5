@@ -48,6 +48,7 @@ function deletedMessage(company, res) {
   const parts = [];
   if (removed.rows) parts.push(plural(removed.rows, 'saved row', 'saved rows'));
   if (removed.skuCosts) parts.push(plural(removed.skuCosts, 'SKU cost', 'SKU costs'));
+  if (removed.skus) parts.push(plural(removed.skus, 'SKU only it sold', 'SKUs only it sold'));
   if (removed.adsLines) parts.push(plural(removed.adsLines, 'ads cost line', 'ads cost lines'));
   return parts.length
     ? `"${company}" deleted with ${parts.join(', ')}`
@@ -419,7 +420,8 @@ export default function AccountNamesSection({ marketplaces = [], actionsSlot = n
         title={`Delete "${deleteTarget?.company}"?`}
         description={
           `Everything saved under this account will be permanently deleted: its uploaded orders, ` +
-          `the SKU costs set for this account, and its ads cost lines. This cannot be undone.`
+          `the SKU costs set for this account, its ads cost lines, and — for SKUs no other account sells — ` +
+          `their product costs and saved SKU details too. SKUs another account still sells keep their costs. This cannot be undone.`
         }
         confirmText={deleteTarget?.company}
         confirmLabel="Delete Account"
