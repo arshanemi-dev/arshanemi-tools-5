@@ -10,7 +10,8 @@ import { downloadSkuCostTemplate } from '@/lib/sheet/skuCostTemplate';
 import { rowOverrideFor } from '@/lib/sheet/rowOverride';
 import { effectiveConfig, readingConfig } from '@/lib/profitLoss/effectiveConfig';
 import { isShown } from '@/lib/profitLoss/headerGroups';
-import { marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
+import { pickedBrand, userBrands } from '@/lib/profitLoss/brands';
+import { fileSignature, pickFileTarget } from '@/lib/profitLoss/fileTarget';
 import { rangeForPreset, todayISO } from '@/lib/profitLoss/dateRanges';
 import { mergeExtractedData, fillFromExtractedData, snapshotConfig } from '@/lib/profitLoss/extractedDataStore';
 import { createCalculationClient } from '@/lib/profitLoss/calculationClient';
@@ -94,23 +95,6 @@ const RESTORE_CONCURRENCY = 4;
 // Same suffix app/layout.js's metadata title template adds — the browser tab
 // follows whichever page (Tab / Overview Tab / Transactions) is open.
 const DOC_TITLE_SUFFIX = ' | Barmeto Profit & Loss';
-
-// The Market Place last picked on this device (localStorage) — null when
-// none, or no storage (a private window, the server).
-const PICKED_MARKETPLACE_KEY = 'pl-picked-marketplace';
-function readPickedMarketplace() {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage.getItem(PICKED_MARKETPLACE_KEY) || null;
-  } catch {
-    return null;
-  }
-}
-function rememberPickedMarketplace(id) {
-  try {
-    if (id) window.localStorage.setItem(PICKED_MARKETPLACE_KEY, String(id));
-    else window.localStorage.removeItem(PICKED_MARKETPLACE_KEY);
-  } catch { /* no storage — just not remembered */ }
-}
 
 export default function DashboardWorkspace({ canManageTemplates = false }) {
   const { addToast } = useToast();
@@ -202,41 +186,31 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     if (legacyMoved) dropLegacySkuCosts();
   }, [legacyMoved, dropLegacySkuCosts]);
   // The marketplaces in the user's own order, without the ones they took
-  // off (Position Settings — layout.marketplaces) — what the toolbar's
-  // Market Place picker offers; every one of them if none is left.
+  // off (Position Settings — layout.marketplaces) — the ones an upload is
+  // matched against (fileTarget.js); every one of them if none is left.
   const myMarketplaces = useMemo(() => {
     const mine = applyLayout(templates, layout.marketplaces || emptySection());
     return mine.length ? mine : templates;
   }, [templates, layout]);
   const marketplaceIds = useMemo(() => templates.map((t) => t.id), [templates]);
 
-  // The marketplace picked in the toolbar; until one is (or once it's gone
-  // from the list) the first one is the active one. Remembered on this
-  // device, so a refresh stays on it — it used to go back to the first one,
-  // and the rows just uploaded to another were then read the first one's way.
-  const [activeTemplateId, setPickedTemplateId] = useState(readPickedMarketplace);
-  const setActiveTemplateId = useCallback((id) => {
-    setPickedTemplateId(id);
-    rememberPickedMarketplace(id);
-  }, []);
-
-  const activeMarketplace = useMemo(
-    () => myMarketplaces.find((t) => t.id === activeTemplateId) || myMarketplaces[0],
-    [myMarketplaces, activeTemplateId],
-  );
-
-  // Every header is common to every marketplace; the picked Market Place only
-  // decides what an upload WRITES: `writeConfig` = Global Settings + its files
-  // and mappings (lib/profitLoss/effectiveConfig.js) — the upload, the file
-  // check and the Sheet Debugger. Rows are READ with `config`, the same
-  // whichever marketplace is picked: each row by its own marketplace's
-  // mappings (readingConfig). Every header carries its Show / Hide switch as
+  // No Market Place is picked. Every header is common to every marketplace,
+  // and an upload says which marketplace it is: its columns match one of the
+  // file slots set up in Template Settings (onUpload — fileTarget.js).
+  // `writeConfigOf(template)` = Global Settings + that marketplace's files and
+  // mappings (lib/profitLoss/effectiveConfig.js) — what a file of it is read
+  // and written with, and what the Sheet Debugger checks it against. Rows are
+  // READ with `config`: each row by its own marketplace's mappings
+  // (readingConfig). Every header carries its Show / Hide switch as
   // `isHidden`: a hidden one is worked out, never a column (headerGroups.js).
-  const writeConfig = useMemo(
-    () => effectiveConfig(globalConfig, activeMarketplace?.config || (activeMarketplace ? {} : null), headerGroups, activeMarketplace?.id ?? null),
-    [globalConfig, activeMarketplace, headerGroups],
+  const writeConfigOf = useCallback(
+    (template) => effectiveConfig(globalConfig, template?.config || {}, headerGroups, template?.id ?? null),
+    [globalConfig, headerGroups],
   );
-  const config = useMemo(() => readingConfig(writeConfig, globalConfig, templates), [writeConfig, globalConfig, templates]);
+  const config = useMemo(
+    () => readingConfig(effectiveConfig(globalConfig, {}, headerGroups, null), globalConfig, templates),
+    [globalConfig, headerGroups, templates],
+  );
 
   // Every tab the template defines, in template order.
   const allTabsSorted = useMemo(
@@ -269,7 +243,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   // The most recently uploaded raw File (any slot, or the SKU Cost button) —
   // fed to the embedded SheetDebugger below the toolbar so it always shows
-  // the real upload just made, no picker of its own needed there. debugSlotId
+  // the real upload just made, no picker of its own needed there. debugTarget
   // (null for a SKU Cost upload, which isn't a marketplace file slot) travels
   // WITH that file — SheetDebugger captures it onto that file's own tab the
   // moment the tab is created, not as a single value applied to whichever
@@ -277,7 +251,11 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // slot afterward can't retroactively change what the first file's tab is
   // checked against.
   const [debugFile, setDebugFile] = useState(null);
-  const [debugSlotId, setDebugSlotId] = useState(null);
+  const [debugTarget, setDebugTarget] = useState(null); // { templateId, slotId } — the slot the file matched
+  const debugWriteConfig = useMemo(
+    () => writeConfigOf(myMarketplaces.find((t) => t.id === debugTarget?.templateId) || myMarketplaces[0]),
+    [writeConfigOf, myMarketplaces, debugTarget],
+  );
 
   // Cross-sheet match + merge: keyed off the two reserved global headers
   // (Order Id + Transaction Id), not the platform mapper's own canonical
@@ -368,8 +346,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // is saved (reconcileLayout.js). Only against the version the server says
   // is live — never the last visit's copy.
   useEffect(() => {
-    if (settingsLoaded && templatesCurrent && activeMarketplace) reconcile(config, marketplaceIds);
-  }, [settingsLoaded, templatesCurrent, activeMarketplace, config, marketplaceIds, reconcile]);
+    if (settingsLoaded && templatesCurrent && templates.length) reconcile(config, marketplaceIds);
+  }, [settingsLoaded, templatesCurrent, templates.length, config, marketplaceIds, reconcile]);
 
   // Automatic, unmetered per-ROW persistence (Task: "save all my headers
   // data user-wise... one row one json") — distinct from the per-SKU
@@ -407,9 +385,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // not to a marketplace: the Brand picker offers every brand of every
   // marketplace's accounts (each name once), and switching marketplace keeps
   // the brand picked — uploading with it adds that marketplace's account
-  // (onUpload › saveCompany). Creating one adds an account for the active
-  // marketplace (createBrand). The old preferences.brands list isn't read —
-  // it kept showing brands deleted in Account Names.
+  // (onUpload › saveCompany). One created here (createBrand) has no account
+  // yet — its first upload makes it, on the marketplace that upload is. The
+  // old preferences.brands list isn't read — it kept showing brands deleted
+  // in Account Names.
   const [savedCompanies, setSavedCompanies] = useState([]);
   useEffect(() => {
     if (!loggedIn) return;
@@ -417,23 +396,23 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       if (ok && Array.isArray(data?.companies)) setSavedCompanies(data.companies);
     });
   }, [loggedIn]);
-  const activeMarketplaceName = config.marketplace?.name || activeMarketplace?.marketplaceName || '';
-  const effectiveBrands = useMemo(() => userBrands(savedCompanies), [savedCompanies]);
-  // This marketplace's own accounts — what "All Companies" lists.
-  const accountBrands = useMemo(() => marketplaceBrands(savedCompanies, activeMarketplaceName), [savedCompanies, activeMarketplaceName]);
-  // The picked brand, whatever marketplace is active — gone only once it's
-  // no longer one of the user's (deleted in Account Names).
+  const [newBrands, setNewBrands] = useState([]); // created here, no account yet
+  const effectiveBrands = useMemo(
+    () => userBrands([...savedCompanies, ...newBrands.map((b) => ({ brand: b }))]),
+    [savedCompanies, newBrands],
+  );
+  // The picked brand — gone only once it's no longer one of the user's
+  // (deleted in Account Names).
   const brand = pickedBrand(selectedBrand, effectiveBrands);
-  // "Create" in the Brand picker: a new account for the active marketplace,
-  // picked at once — exactly what Account Names' Add Account makes.
-  const createBrand = useCallback(async (name) => {
+  // "Create" in the Brand picker: picked at once; its account
+  // ("Marketplace_Brand") is made by its first upload, on that file's
+  // marketplace.
+  const createBrand = useCallback((name) => {
     const trimmed = String(name || '').trim();
-    if (!trimmed || !activeMarketplaceName) return;
-    const { ok, data } = await saveCompany({ marketplace: activeMarketplaceName, brand: trimmed });
-    if (!ok || !data?.company) { addToast(data?.error || 'Could not add that brand', 'error'); return; }
-    setSavedCompanies((prev) => [...prev.filter((c) => c.id !== data.company.id), data.company]);
-    setSelectedBrand(data.company.brand);
-  }, [activeMarketplaceName, addToast]);
+    if (!trimmed) return;
+    setNewBrands((prev) => (prev.some((b) => b.toLowerCase() === trimmed.toLowerCase()) ? prev : [...prev, trimmed]));
+    setSelectedBrand(trimmed);
+  }, []);
 
   // Every previously-saved row (GET /api/profit-loss/rows) for this user —
   // ALL of it, every page, auto-loaded on load before any fresh upload. No
@@ -830,16 +809,14 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
 
   const hasData = uploads.length > 0;
 
-  // "All Companies" always lists every saved account of the active
-  // marketplace as "MarketPlace_Brand" — not just the ones with uploaded rows
-  // yet (a brand with no account on it isn't one of them) — plus
+  // "All Companies" lists every saved account, every marketplace's
+  // ("MarketPlace_Brand") — not just the ones with uploaded rows yet — plus
   // any company tag already present in the data (belt-and-braces in case a
   // row was tagged with a brand no longer in the saved list).
   const companyOptions = useMemo(() => {
-    const marketplaceName = config.marketplace?.name || 'Marketplace';
-    const fromBrands = accountBrands.map((b) => `${marketplaceName}_${b}`);
-    return [...new Set([...fromBrands, ...(resolved.companyOptions || [])])].sort();
-  }, [accountBrands, config, resolved.companyOptions]);
+    const fromAccounts = savedCompanies.map((c) => String(c.company ?? '').trim()).filter(Boolean);
+    return [...new Set([...fromAccounts, ...(resolved.companyOptions || [])])].sort();
+  }, [savedCompanies, resolved.companyOptions]);
 
   // Right after an upload: if NONE of its rows fall inside the date filter
   // in effect (settlement exports are usually older than the default 7
@@ -871,7 +848,26 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // (`rowSave`); the rows are on the dashboard by then, so the window can be
   // hidden while it runs.
   const [uploadStage, setUploadStage] = useState(null); // { step: 'reading' | 'adding' | 'saving' | 'done', fileIndex, fileCount, fileName, rows, hidden }
-  const onUpload = useCallback(async (slotId, files) => {
+  // Which marketplace and which of its file slots a file is — read off its
+  // own sheet names and columns (lib/profitLoss/fileTarget.js), against the
+  // user's marketplaces. null: it matches none of them clearly.
+  const targetOf = useCallback(async (file) => {
+    let sheets;
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+      const wb = await readAnyFile(file);
+      sheets = wb.sheetNames.map((name) => ({ name, lines: [wb.byTab[name]?.headerRow || []] }));
+    } else {
+      ({ sheets } = await calculations.run('fileSignature', { file }));
+    }
+    return pickFileTarget(fileSignature(sheets), myMarketplaces, file.name);
+  }, [calculations, myMarketplaces]);
+
+  // Upload Files: any marketplace's reports, several at once. Each file is
+  // matched to its marketplace + file slot (targetOf) — a file that matches
+  // none is turned down, never guessed — and each group of them is read with
+  // that slot's settings and marketplace mappings and tagged
+  // "Marketplace_Brand" with that marketplace.
+  const onUpload = useCallback(async (files) => {
     if (restoring || restoreError || merged.pending || merged.error) { addToast('Wait for your saved data to finish loading, or retry the failed load', 'error'); return; }
     if (!brand) { addToast('Pick or create a brand first', 'error'); return; }
     // The file slots + mappings on screen may still be the last visit's copy
@@ -884,9 +880,41 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     await nextPaint();
     let landed = false;
     try {
-      const slotDef = (writeConfig.fileSlots || []).find((s) => s.id === slotId);
+      const groups = []; // [{ template, slot, files: [{ file, index }] }]
+      for (const [index, file] of [...files].entries()) {
+        let target = null;
+        try {
+          target = await targetOf(file);
+        } catch (error) {
+          addToast(`${file.name}: could not be read (${error.message})`, 'error');
+          continue;
+        }
+        if (!target) {
+          addToast(`${file.name}: not one of your marketplace files — its columns match none of the files set up in Template Settings`, 'error');
+          continue;
+        }
+        let group = groups.find((g) => g.template.id === target.template.id && g.slot.id === target.slot.id);
+        if (!group) groups.push(group = { template: target.template, slot: target.slot, files: [] });
+        group.files.push({ file, index });
+      }
+      for (const group of groups) {
+        if (await uploadGroup(group, files.length)) landed = true;
+      }
+    } finally {
+      setBusy(false);
+      // Rows went in: on to saving them (signed in), else that's it. Nothing
+      // went in (every file was turned down — the toasts say why): no window.
+      setUploadStage((s) => (s && landed ? { ...s, step: loggedIn ? 'saving' : 'done' } : null));
+    }
+
+    // One marketplace file slot's files: read, billed, priced, added.
+    // → whether any row went in.
+    async function uploadGroup({ template, slot, files: picked }, fileCount) {
+      const writeConfig = writeConfigOf(template);
+      const slotId = slot.id;
+      const slotDef = (writeConfig.fileSlots || []).find((s) => s.id === slotId) || slot;
       const rowOverride = rowOverrideFor(slotDef);
-      const marketplaceName = config.marketplace?.name || 'Marketplace';
+      const marketplaceName = writeConfig.marketplace?.name || template.marketplaceName || 'Marketplace';
       const tag = { brand, company: `${marketplaceName}_${brand}` };
       // Record this Marketplace x Brand combo in the backend the moment it's
       // actually used — fire-and-forget, never blocks the upload; a brand
@@ -894,16 +922,16 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       if (loggedIn) saveCompany({ marketplace: marketplaceName, brand }).catch(() => {});
       const added = [];
       const newAds = []; // the files' "Ads Cost" tab entries (adsLedger.js)
-      for (const [fileIndex, file] of [...files].entries()) {
+      for (const { file, index: fileIndex } of picked) {
         if (fileIndex) {
-          setUploadStage((s) => s && { ...s, fileIndex, fileName: file.name });
+          setUploadStage((s) => s && { ...s, fileIndex, fileCount, fileName: file.name });
           await nextPaint();
         }
         setDebugFile(file);
-        setDebugSlotId(slotId);
+        setDebugTarget({ templateId: template.id, slotId });
         let res;
         try {
-          const options = { slotDef, config: writeConfig, tag, fileName: file.name }; // written the picked marketplace's way
+          const options = { slotDef, config: writeConfig, tag, fileName: file.name }; // written its own marketplace's way
           if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
             // PDF.js already uses its own worker; only the mapping goes to ours.
             const workbook = await readAnyFile(file, rowOverride);
@@ -947,7 +975,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         const billing = await checkUpload({
           rows: newRows, existingRows: canonicalRows, savedCompanies: savedCompanies.map((c) => c.company), company: tag.company,
         });
-        if (!billing.ok) return;
+        if (!billing.ok) return false;
         const coinsUsed = billing.charge?.coins || 0;
         if (billing.charge) setUploadStage((s) => s && { ...s, charged: chargeSummary(billing.charge) });
         // The price an order is uploaded at: its SKU's default costs as they
@@ -972,21 +1000,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         // The Payment sheet's ads spend joins the account's saved ledger (a
         // day + campaign uploaded again replaces, never doubles).
         if (newAds.length) onAdsLedgerChange(mergeAdsLedger(adsLedger, newAds, tag.company));
-        const sheets = added.length > files.length ? ` from ${added.length} sheets` : '';
+        const sheets = added.length > picked.length ? ` from ${added.length} sheets` : '';
         const coins = coinsUsed ? ` · ${coinsUsed} coin${coinsUsed === 1 ? '' : 's'} used` : '';
         const adsTotal = newAds.reduce((s, e) => s + (Number(e.total) || 0), 0);
         const adsNote = newAds.length ? ` · ads cost ₹${adsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${newAds.length} ad charge${newAds.length === 1 ? '' : 's'})` : '';
-        addToast(fresh.length ? `Loaded ${fresh.length} rows${sheets}${adsNote}${coins}` : 'File loaded but no rows matched — check the sheet', fresh.length ? 'success' : 'error');
+        const from = ` — ${marketplaceName} › ${slot.label || 'file'}`;
+        addToast(fresh.length ? `Loaded ${fresh.length} rows${sheets}${from}${adsNote}${coins}` : `${picked.map((p) => p.file.name).join(', ')}: loaded but no rows matched${from} — check the sheet`, fresh.length ? 'success' : 'error');
         fitDateRangeTo(fresh);
-        landed = fresh.length > 0;
+        return fresh.length > 0;
       }
-    } finally {
-      setBusy(false);
-      // Rows went in: on to saving them (signed in), else that's it. Nothing
-      // went in (every file was turned down — the toasts say why): no window.
-      setUploadStage((s) => (s && landed ? { ...s, step: loggedIn ? 'saving' : 'done' } : null));
+      return false;
     }
-  }, [addToast, config, writeConfig, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader, adsLedger, onAdsLedgerChange]);
+  }, [addToast, targetOf, writeConfigOf, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader, adsLedger, onAdsLedgerChange]);
 
   // The window closes by itself a moment after its last step is done — a
   // failed save keeps it open (it offers Try again), and so does one still
@@ -1001,7 +1026,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const onUploadSkuCost = useCallback(async (file) => {
     if (!file) return;
     setDebugFile(file);
-    setDebugSlotId(null); // not a marketplace file slot — nothing to match against
+    setDebugTarget(null); // not a marketplace file slot — nothing to match against
     setBusy(true);
     try {
       const { costs, fields, count, unread } = await calculations.run('skuCosts', { file });
@@ -1021,16 +1046,20 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }, [addToast, applyCostSheet, calculations]);
 
   const onDownloadSkuTemplate = useCallback(async () => {
-    // The active marketplace's part only: every SKU, SKU + Size and SKU +
-    // Account Name its rows have (a size in one account only once it has a
-    // price of its own), with its costs — skuCosts.js marketplaceCostSheet.
-    // Named the way uploads tag rows ("Meesho_<Brand>").
-    const marketplaceName = config.marketplace?.name || 'Marketplace';
+    // Every SKU, SKU + Size and SKU + Account Name the rows have (a size in
+    // one account only once it has a price of its own), with its costs — or,
+    // with one account picked in the Account Names filter, that account's
+    // marketplace only (skuCosts.js marketplaceCostSheet). Accounts are
+    // named the way uploads tag rows ("Meesho_<Brand>").
+    const company = applied.company && applied.company !== 'all' ? String(applied.company).trim().toLowerCase() : '';
+    const marketplaceName = company
+      ? myMarketplaces.map((t) => String(t.marketplaceName ?? '').trim()).find((n) => n && company.startsWith(`${n.toLowerCase()}_`)) || ''
+      : '';
     const readSize = sizeReader(sizeHeader, readHeaderFromRow);
     const { keys, costs } = marketplaceCostSheet(canonicalRows, skuCosts, marketplaceName, readSize);
     try { await downloadSkuCostTemplate(keys, costs, { marketplace: marketplaceName }); }
     catch { addToast('Could not download the SKU cost template', 'error'); }
-  }, [canonicalRows, skuCosts, addToast, sizeHeader, config]);
+  }, [canonicalRows, skuCosts, addToast, sizeHeader, applied.company, myMarketplaces]);
 
   const resetFilters = () => {
     const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', ads: DEFAULT_ADS };
@@ -1039,10 +1068,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   };
 
   const openTemplateSettings = () => { window.location.href = '/profit-loss/template-settings'; };
-  // The Position Settings page arranges this user's dashboard; ?m= tells it
-  // which marketplace is open here (a tab's key column can depend on it).
+  // The Position Settings page arranges this user's dashboard.
   const openPositionSettings = () => {
-    router.push(`/profit-loss/position-settings${activeMarketplace ? `?m=${encodeURIComponent(activeMarketplace.id)}` : ''}`);
+    router.push('/profit-loss/position-settings');
   };
 
   const activeOverview = resolved.overviews?.[activeTabId] || null;
@@ -1220,16 +1248,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         {/* On every tab: the filters are needed everywhere — the upload
             controls only where uploadTab says (showUploads). */}
         <DashboardToolbar
-          templates={myMarketplaces}
-          activeTemplateId={activeMarketplace?.id ?? null}
-          onSelectTemplate={setActiveTemplateId}
           brands={effectiveBrands}
           brand={brand}
           onBrandChange={setSelectedBrand}
           onCreateBrand={(name) => { if (loggedIn) createBrand(name); else requireLogin(); }}
           canCreateBrand={loggedIn}
           onCreateBrandBlocked={requireLogin}
-          fileSlots={config.fileSlots || []}
           onUpload={onUpload}
           onUploadSkuCost={onUploadSkuCost}
           onDownloadSkuTemplate={onDownloadSkuTemplate}
@@ -1393,10 +1417,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
             <div className="mt-6 max-h-[60vh] shrink-0 overflow-y-auto border-t border-divider bg-surface p-4 rounded-xl">
               <NextLevelSheetDebugger
                 externalFile={debugFile}
-                externalSlotId={debugSlotId}
+                externalSlotId={debugTarget?.slotId ?? null}
                 showPicker={false}
-                fileSlots={writeConfig.fileSlots || []}
-                headers={writeConfig.headers || []}
+                fileSlots={debugWriteConfig.fileSlots || []}
+                headers={debugWriteConfig.headers || []}
               />
             </div>
           )}

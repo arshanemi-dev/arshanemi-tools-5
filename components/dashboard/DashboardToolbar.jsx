@@ -1,7 +1,6 @@
 'use client';
 
 import { Download, Upload } from 'lucide-react';
-import MarketplacePicker from './MarketplacePicker';
 import BrandPicker from './BrandPicker';
 import IconButton, { FileIconButton } from './IconButton';
 import { ACCEPT } from '@/lib/sheet/readAnyFile';
@@ -9,32 +8,27 @@ import { ACCEPT } from '@/lib/sheet/readAnyFile';
 // Row A (under the tab strip): the data-I/O bar, with the dashboard's
 // filters at its end (`filters` — DashboardHeaderBar: Account Names, Date,
 // Excel, Ads, PDF, Delete), right-aligned.
-// Setup is sequential — Market Place is always chosen (a live template
-// auto-selects), then Brand (via the searchable/creatable BrandPicker,
-// backed by the user's saved brand list — creating one needs an account:
-// `canCreateBrand={false}` asks to log in instead); every file upload button stays
-// disabled until a brand is picked or created, since that's what tags the
-// upload as "MarketPlace_Brand" — its Account Name (see
-// DashboardWorkspace.onUpload). The SKU Cost buttons (download the sheet of
-// the fixed cost headers, upload it back filled in) need actual uploaded
-// rows to act on, so they unlock separately once `hasData`. Upload buttons
-// are generated from config.fileSlots so a template with 3 aux "Header N"
-// slots renders exactly the reference's toolbar.
+// No Market Place is picked: pick (or create) a Brand — the searchable /
+// creatable BrandPicker, every brand of every marketplace (creating one
+// needs an account: `canCreateBrand={false}` asks to log in instead) — then
+// Upload Files: any marketplace's reports, several at once. Each file says
+// which marketplace and which of its files it is by its own columns
+// (DashboardWorkspace.onUpload — lib/profitLoss/fileTarget.js), and its rows
+// are tagged "MarketPlace_Brand" — their Account Name. The upload stays off
+// until a brand is picked. The SKU Cost buttons (download the sheet of the
+// fixed cost headers, upload it back filled in) need actual uploaded rows to
+// act on, so they unlock separately once `hasData`.
 // `showUploads={false}` (a tab other than the "Upload Sheet & Cost" one —
 // DashboardWorkspace's uploadTab) leaves just the filters: they're needed
 // on every tab. Position (the user's own arrangement) is on the tab strip,
 // beside Template (DashboardTabBar).
 export default function DashboardToolbar({
-  templates,
-  activeTemplateId,
-  onSelectTemplate,
   brands = [],
   brand,
   onBrandChange,
   onCreateBrand,
   canCreateBrand = true,
   onCreateBrandBlocked,
-  fileSlots = [],
   onUpload,
   onUploadSkuCost,
   onDownloadSkuTemplate,
@@ -49,23 +43,19 @@ export default function DashboardToolbar({
       <div className="flex w-full flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6 lg:px-10">
         {showUploads && (
           <>
-            <MarketplacePicker templates={templates} activeId={activeTemplateId} onChange={onSelectTemplate} />
             <BrandPicker brands={brands} value={brand} onChange={onBrandChange} onCreate={onCreateBrand} canCreate={canCreateBrand} onCreateBlocked={onCreateBrandBlocked} />
 
             <span className="mx-1 h-6 w-px bg-divider" />
 
-            {fileSlots.map((slot) => (
-              <FileIconButton
-                key={slot.id}
-                icon={Upload}
-                label={slot.label}
-                title={uploadsReady ? `Upload ${slot.label} (${slot.accept || ACCEPT})` : 'Pick or create a brand first'}
-                accept={slot.accept || ACCEPT}
-                multiple={slot.multiple !== false}
-                onFiles={(files) => onUpload(slot.id, files)}
-                disabled={busy || !uploadsReady}
-              />
-            ))}
+            <FileIconButton
+              icon={Upload}
+              label="Upload Files"
+              title={uploadsReady ? `Upload any of your marketplace reports (${ACCEPT}) — several at once; each is matched to its marketplace and file by its own columns` : 'Pick or create a brand first'}
+              accept={ACCEPT}
+              multiple
+              onFiles={(files) => onUpload(files)}
+              disabled={busy || !uploadsReady}
+            />
 
             <span className="mx-1 h-6 w-px bg-divider" />
 
@@ -85,7 +75,7 @@ export default function DashboardToolbar({
               tone="action"
               onClick={onDownloadSkuTemplate}
               disabled={busy || !hasData}
-              title={hasData ? 'Download the SKU Cost sheet — this marketplace’s SKUs with the costs saved so far; fill it in and upload it back' : 'Upload a settlement sheet first'}
+              title={hasData ? 'Download the SKU Cost sheet — your SKUs (only the account picked in Account Names, when one is) with the costs saved so far; fill it in and upload it back' : 'Upload a settlement sheet first'}
             />
           </>
         )}
