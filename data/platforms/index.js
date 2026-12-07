@@ -39,7 +39,10 @@ export function pickBestTab(platformId, byTab, sheetNames) {
 // works for every platform. `tag` (the brand picked in the toolbar before
 // this upload, plus the "MarketPlace_Brand" combo derived from it) is
 // stamped onto every row the same way regardless of platform.
-export function mapRowsForPlatform(platformId, rawRows, { headerMap = {}, mapping, tag } = {}) {
+// `keepNonOrder`: the rows are a sheet's non-order lines (ingest.js —
+// Flipkart's Ads / Storage lines): kept though they have no SKU and no
+// money the row mapper knows — the template reads theirs.
+export function mapRowsForPlatform(platformId, rawRows, { headerMap = {}, mapping, tag, keepNonOrder = false } = {}) {
   const plat = getPlatform(platformId);
   const hasOverrides = headerMap && Object.keys(headerMap).length > 0;
   const hasMapping = mapping && Object.keys(mapping).length > 0;
@@ -69,7 +72,7 @@ export function mapRowsForPlatform(platformId, rawRows, { headerMap = {}, mappin
     c.meta = { ...raw, ...(c.meta || {}) };
     if (tag) { c.brand = tag.brand ?? c.brand; c.company = tag.company ?? c.company; }
     // Drop rows that carry no usable signal at all.
-    if ((c.sku === '—' || !c.sku) && !c.settlement && !c.grossSale && !c.qty) return;
+    if (!keepNonOrder && (c.sku === '—' || !c.sku) && !c.settlement && !c.grossSale && !c.qty) return;
     out.push(c);
   });
   return out;

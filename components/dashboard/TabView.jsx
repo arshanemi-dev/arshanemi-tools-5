@@ -11,6 +11,7 @@ import { isSkuHeader } from '@/lib/profitLoss/skuCosts';
 import { myDetailColumns, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { useArrangeableList } from '@/lib/profitLoss/useArrangeableList';
 import { partItems, partLayout } from '@/lib/profitLoss/tabParts';
+import { withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 
 function SectionLabel({ text, hidden, onShow }) {
   return (
@@ -45,7 +46,9 @@ function SectionLabel({ text, hidden, onShow }) {
 // `myDetailsInline={false}` means no slot = no My Details. Template
 // Settings' preview leaves both out: its button sits above the table. The
 // pager stays in the table's footer (no page passes `pagerSlot` now).
-export default function TabView({ config, tab, resolved, myColumns, onMyColumnsChange, editMode = false, layout = {}, onSetTabSection = () => {}, skuCosts, onCostChange, onCostFill, selectedKeys, onToggleRow, onToggleAll, dirtyKeys, dirtyCostCells, totalCount = null, viewPillsSlot = null, myDetailsInline = true, pagerSlot = null, allHeaders = false, fillHeight = false, cardsSlot = null, loadChildren = null, aboveTable = null }) {
+// `hiddenColumnIds` = columns the header bar's Columns dropdown hides for
+// now (lib/profitLoss/hiddenColumns.js) — never the first, pinned one.
+export default function TabView({ config, tab, resolved, myColumns, onMyColumnsChange, hiddenColumnIds = null, editMode = false, layout = {}, onSetTabSection = () => {}, skuCosts, onCostChange, onCostFill, selectedKeys, onToggleRow, onToggleAll, dirtyKeys, dirtyCostCells, totalCount = null, viewPillsSlot = null, myDetailsInline = true, pagerSlot = null, allHeaders = false, fillHeight = false, cardsSlot = null, loadChildren = null, aboveTable = null }) {
   // Every hook below must run unconditionally (same order every render), so
   // the `!tab` bail-out happens at the return instead of up here.
   const tabId = tab?.id ?? null;
@@ -86,9 +89,9 @@ export default function TabView({ config, tab, resolved, myColumns, onMyColumnsC
 
   const tabHeaderDefs = firstHeaderDef ? [firstHeaderDef, ...headersArrange.visible] : headersArrange.visible;
 
-  const columns = tabHeaderDefs.length
+  const columns = withoutHidden(tabHeaderDefs.length
     ? [tabHeaderDefs[0], ...myDetailColumns(tabHeaderDefs.slice(1), myColumns, tab.headerIds)]
-    : tabHeaderDefs;
+    : tabHeaderDefs, hiddenColumnIds, 1);
 
   const pills = (
     <DetailsViewPills

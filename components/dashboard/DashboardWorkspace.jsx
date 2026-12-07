@@ -31,6 +31,7 @@ import { applyLayout, emptySection } from '@/lib/profitLoss/layoutSections';
 import { stripSectionOf } from '@/lib/profitLoss/positionDraft';
 import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
+import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { mergeAdsLedger } from '@/lib/profitLoss/adsLedger';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
@@ -58,6 +59,7 @@ import NoTemplateTabBar from './NoTemplateTabBar';
 import TemplatesLoadError from './TemplatesLoadError';
 import UploadProgress, { SavingRowsLine } from './UploadProgress';
 import AdsLedgerNotice from './AdsLedgerNotice';
+import MissingCostNotice from './MissingCostNotice';
 const HistoryDrawer = dynamic(() => import('./HistoryDrawer'));
 const MergedCommonHeadersTable = dynamic(() => import('./MergedCommonHeadersTable'));
 const NextLevelSheetDebugger = dynamic(() => import('@/components/templateSettings/NextLevelSheetDebugger'));
@@ -66,6 +68,7 @@ const DEFAULT_RANGE = { preset: '1m', ...rangeForPreset('1m') }; // the dashboar
 const DEFAULT_ADS = { mode: 'percent', value: 0 };
 const emptyResolved = { headers: [], tableRows: [], titleCardValues: {}, graphSeries: {}, overviews: {}, aggregate: {}, companyOptions: [], rowCount: 0, platforms: [] };
 const EMPTY_ROWS = [];
+const NO_COLUMNS = [];
 const EMPTY_VIEW = { resolved: emptyResolved, transactionResolved: { headers: [], rows: [], rowCount: 0 } };
 // The synthetic `uploads` entry a signed-in user's own previously-saved
 // rows (GET /api/profit-loss/rows) land in on load — never a real file
@@ -599,6 +602,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     return visibleStrip[0]?.id ?? null;
   }, [preferredTabId, visibleTabs, visibleOverviewTabs, visibleStrip]);
   const showTransactions = activeTabId === TRANSACTIONS_TAB_ID;
+  // The header bar's Columns dropdown: the columns hidden for now on the open
+  // page (lib/profitLoss/hiddenColumns.js). Never saved — opening another
+  // page, and coming back, shows every column again.
+  const [hiddenCols, setHiddenCols] = useState({ page: activeTabId, ids: NO_COLUMNS });
+  if (hiddenCols.page !== activeTabId) setHiddenCols({ page: activeTabId, ids: NO_COLUMNS });
+  const hiddenColumnIds = hiddenCols.page === activeTabId ? hiddenCols.ids : NO_COLUMNS;
+  const setHiddenColumnIds = useCallback((ids) => setHiddenCols({ page: activeTabId, ids: ids.length ? ids : NO_COLUMNS }), [activeTabId]);
 
   // A (visible) Tab / Overview Tab named "Upload Sheet & Cost" — compared in
   // lower case, extra spaces ignored — becomes the home of the toolbar's
@@ -691,7 +701,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }), [config, canonicalRows, reviewedRows, reviewInFormulas, skuCosts, viewOptions, activeTabId, viewParts, showTransactions]);
   const computed = useCalculation(calculations, 'view', viewInput, EMPTY_VIEW, !merged.pending && !merged.error);
   const { resolved } = computed.value;
-  const adsNotice = <AdsLedgerNotice info={computed.value.adsInfo || null} />;
+  // Above the table: the ads spend shared out, and orders with no Product Cost.
+  const adsNotice = (
+    <>
+      <AdsLedgerNotice info={computed.value.adsInfo || null} />
+      <MissingCostNotice info={computed.value.costInfo || null} />
+    </>
+  );
   // The worker sends Transactions back column by column (packedRows.js).
   const transactionResolved = useMemo(() => unpackRows(computed.value.transactionResolved), [computed.value]);
   // The Transactions rows with this session's Review picks swapped in.
@@ -1077,6 +1093,21 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const showOverview = (config.overviewTabs || []).some((tab) => tab.id === activeTabId);
   const activeTab = visibleTabs.find((t) => t.id === activeTabId) || null;
   const activeOverviewTab = (config.overviewTabs || []).find((o) => o.id === activeTabId) || null;
+  // What the Columns dropdown lists: the open page's table columns as shown
+  // — an Overview's without its hierarchy levels, a table's without its
+  // first (pinned) column; those always stay.
+  const columnChoices = useMemo(() => {
+    if (showTransactions) return hideableColumns(transactionHeaders, 1);
+    if (activeOverviewTab) {
+      const ov = resolved.overviews?.[activeOverviewTab.id];
+      return hideableColumns(applyLayout(ov?.headers || [], layout.perTab?.[activeOverviewTab.id]?.headers || emptySection()));
+    }
+    if (activeTab) {
+      const myColumns = myColumnsFor(activeTab.id, activeTab.headerIds || []);
+      return hideableColumns(tabShownHeaders({ tab: activeTab, headers: resolved.headers || [], config, layout, myColumns }), 1);
+    }
+    return NO_COLUMNS;
+  }, [showTransactions, transactionHeaders, activeOverviewTab, activeTab, resolved, layout, config, myColumnsFor]);
   // The open page's own name — the header bar's title, the browser tab, and
   // the export's active-tab label all follow it.
   const activePageName = (showTransactions ? 'Transactions' : (activeOverviewTab?.name || activeTab?.name)) || 'Dashboard';
@@ -1144,13 +1175,14 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     config,
     layout,
     myColumns: myColumnsFor(tabDef?.id, tabDef?.headerIds || [], !isOverview),
-  }), [config, layout, myColumnsFor]);
+    hidden: hiddenColumnIds,
+  }), [config, layout, myColumnsFor, hiddenColumnIds]);
 
   // Transactions has no Template Settings config of its own (no title
   // cards, no My Details subset) — always every header, one row per Order
   // Id + Transaction Id, straight off whichever resolved-transactions
   // source is passed in.
-  const buildTransactionsView = useCallback((source) => transactionsExportView(source), []);
+  const buildTransactionsView = useCallback((source) => transactionsExportView(source, hiddenColumnIds), [hiddenColumnIds]);
 
   const buildView = useCallback((source = resolved) => ({
     label: config.marketplace?.name || 'Dashboard',
@@ -1285,6 +1317,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               onOpenHistory={() => setHistoryOpen(true)}
               saveProps={{ buildPayload: buildSavePayload, rowCount: canonicalRows.length, disabled: busy || restoring || !!restoreError || calculating || !!calculationError }}
               leadingSlotRef={setHeaderLeadSlot}
+              columns={hasData && columnChoices.length ? { options: columnChoices, hidden: hiddenColumnIds, onChange: setHiddenColumnIds } : null}
             />
           )}
         />
@@ -1357,7 +1390,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 {savedLoadingBar}
                 {adsNotice}
                 <DetailsTable
-                  columns={transactionHeaders}
+                  columns={withoutHidden(transactionHeaders, hiddenColumnIds, 1)}
                   rows={transactionRows}
                   disableCostColumn
                   totalCount={canonicalRows.length}
@@ -1378,6 +1411,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 dirtyKeys={dirtySkuKeys}
                 dirtyCostCells={dirtyCostCells}
                 myColumns={myColumnsFor(activeOverviewTab?.id, activeOverviewTab?.headerIds || [], false)}
+                hiddenColumnIds={hiddenColumnIds}
                 review={orderIdHeader ? { onChangeMany: onReviewManyChange } : null}
                 expandSlot={headerLeadSlot}
                 aboveTable={<>{savedLoadingBar}{adsNotice}</>}
@@ -1389,6 +1423,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 tab={activeTab}
                 resolved={resolved.tableRows === displayTableRows ? resolved : { ...resolved, tableRows: displayTableRows }}
                 myColumns={myColumnsFor(activeTab?.id, activeTab?.headerIds || [])}
+                hiddenColumnIds={hiddenColumnIds}
                 layout={layout}
                 skuCosts={skuCosts}
                 onCostChange={onCostEdit}

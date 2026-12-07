@@ -5,13 +5,20 @@ import { rowLookup } from './aliases.js';
 // object the user builds in the column-mapper UI; `toCanonical` is called with
 // each row and the mapping bound. Sensible column-name guesses are pre-filled.
 
+// Each list is tried in order — the first column the sheet has wins.
+//   - orderDate: Myntra's return reports say "order_created_date" — without
+//     it their rows had no date and the date filter kept them in EVERY month.
+//   - settlementDate: Flipkart's / Myntra's "Payment Date".
+//   - status: Meesho's Orders file says DELIVERED / CANCELLED / RTO_COMPLETE
+//     under "Reason for Credit Entry" — read as nothing, every one of its
+//     rows was "delivered", a cancelled one too.
 const GUESSES = {
   orderId: ['order id', 'order_id', 'sub order id', 'order item id', 'transaction id'],
   sku: ['sku', 'sku code', 'seller sku', 'vendor sku'],
-  orderDate: ['order date', 'order_date', 'ordered on'],
-  settlementDate: ['settlement date', 'payout date', 'bank payout date', 'posted date'],
+  orderDate: ['order date', 'order_date', 'ordered on', 'order_created_date', 'order created date', 'created on'],
+  settlementDate: ['settlement date', 'payout date', 'bank payout date', 'posted date', 'payment date', 'payment_date'],
   qty: ['quantity', 'qty'],
-  status: ['status', 'order status', 'order state', 'order_type'],
+  status: ['status', 'order status', 'order state', 'order_type', 'live order status', 'reason for credit entry'],
   grossSale: ['gross sale amount', 'sale amount', 'item price', 'gross sales', 'order value'],
   settlement: ['net payout', 'settlement value', 'net amount', 'net settlement amount', 'net payable'],
   commission: ['commission', 'marketplace fee', 'referral fee'],

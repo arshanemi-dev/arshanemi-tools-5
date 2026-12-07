@@ -15,6 +15,7 @@ import { useArrangeableList } from '@/lib/profitLoss/useArrangeableList';
 import { partItems, partLayout } from '@/lib/profitLoss/tabParts';
 import { TREE_COL, ancestorKeys, keysToDepth } from '@/lib/profitLoss/overviewTree';
 import { overviewColumnDefs } from '@/lib/profitLoss/tabColumns';
+import { withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 
 function SectionLabel({ text, hidden, onShow }) {
   return (
@@ -53,7 +54,9 @@ function SectionLabel({ text, hidden, onShow }) {
 // itself just shows ov.headers — DashboardWorkspace already had
 // resolveTemplate compute the tree for exactly the ticked ones. Template
 // Settings' preview passes none of this and shows the tab's own picks.
-export default function OverviewTab({ config, tab, resolved, editMode = false, layout = {}, onSetTabSection = () => {}, skuCosts, onCostChange, onCostFill, selectedKeys, onToggleRow, onToggleAll, dirtyKeys, dirtyCostCells, pagerSlot = null, myColumns = null, onMyColumnsChange = null, viewPillsSlot = null, fillHeight = false, cardsSlot = null, review = null, expandSlot = null, aboveTable = null }) {
+// `hiddenColumnIds` = columns the header bar's Columns dropdown hides for
+// now (lib/profitLoss/hiddenColumns.js) — the hierarchy is never one.
+export default function OverviewTab({ config, tab, resolved, hiddenColumnIds = null, editMode = false, layout = {}, onSetTabSection = () => {}, skuCosts, onCostChange, onCostFill, selectedKeys, onToggleRow, onToggleAll, dirtyKeys, dirtyCostCells, pagerSlot = null, myColumns = null, onMyColumnsChange = null, viewPillsSlot = null, fillHeight = false, cardsSlot = null, review = null, expandSlot = null, aboveTable = null }) {
   // Every hook below must run unconditionally (same order every render), so
   // the `!tab` bail-out happens at the return instead of up here.
   const tabId = tab?.id ?? null;
@@ -261,7 +264,7 @@ export default function OverviewTab({ config, tab, resolved, editMode = false, l
             {aboveTable}
             <OverviewTreeTable
               levels={levels}
-              columns={headersArrange.visible}
+              columns={withoutHidden(headersArrange.visible, hiddenColumnIds)}
               tree={tree}
               expanded={expanded}
               onToggle={toggle}

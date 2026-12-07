@@ -2,13 +2,15 @@
 
 import { FileSpreadsheet, FileText, RotateCcw, Settings } from 'lucide-react';
 import ValueFilter from './ValueFilter';
+import ColumnsFilter from './ColumnsFilter';
 import DateRangeFilter from './DateRangeFilter';
 import AdsCostControl from './AdsCostControl';
 import IconButton from './IconButton';
 
 // The dashboard's filters and actions, as one inline group — DashboardToolbar
 // shows it at the end of its row, after the Market Place / upload controls
-// (on every tab): the Account Names filter, Date, Excel, Ads and PDF. Saved
+// (on every tab): the Columns dropdown (this page's columns, hidden for now
+// only — ColumnsFilter), the Account Names filter, Date, Excel, Ads and PDF. Saved
 // rows are deleted in Position Settings › Orders, not here. The table's page
 // limit + Prev/Next sit in its own footer.
 //
@@ -37,6 +39,8 @@ export default function DashboardHeaderBar({
   onExportExcel,
   onExportPdf,
   leadingSlotRef = null,
+  // { options, hidden, onChange } — the Columns dropdown; null = not shown.
+  columns = null,
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -44,6 +48,7 @@ export default function DashboardHeaderBar({
       {/* The open tab's own controls go here, before the filters (an Overview
           tab's Open all / Close all — OverviewTab portals them in). */}
       {leadingSlotRef && <div ref={leadingSlotRef} className="contents" />}
+      {columns && <ColumnsFilter options={columns.options} hidden={columns.hidden} onChange={columns.onChange} />}
       <ValueFilter label="Account Names" allLabel="All Account Names" options={companyOptions} value={company} onChange={onCompanyChange} />
       <DateRangeFilter value={dateRange} onChange={onDateChange} />
       {/* <IconButton icon={RotateCcw} label="Reset" title="Reset filters" tone="ghost" onClick={onReset} /> */}
