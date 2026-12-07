@@ -8,8 +8,8 @@ import { finalPlFixPlan, withFinalPlFix } from '@/lib/profitLoss/finalPlFix';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import { versionName } from './useGlobalTemplateDraft';
 
-// Template Settings › Header — the one-time Final P&L update
-// (lib/profitLoss/finalPlFix.js), shown only while the version open in the
+// Template Settings › Header — the one-time Final P&L update and formula
+// fix (lib/profitLoss/finalPlFix.js), shown only while the version open in the
 // editor still has something it changes. "Apply & Save New Version" makes
 // the change and saves what is in the editor as a new DRAFT version in one
 // go (like Clean Up) — never Live: that stays the Version Page's switch.
@@ -26,12 +26,17 @@ export default function FinalPlFixBanner({ draft }) {
     setRunning(plan);
     try {
       draft.setConfig(result);
-      if (!check.ok) { addToast(`Final P&L updated but not saved — ${check.errors[0]}`, 'error'); return; }
-      const res = await draft.saveNewVersion({ note: `Final P&L is one formula [P&L] — removed ${plan.remove.map((h) => h.name).join(', ')}`, config: result });
-      if (!res.ok) { addToast(`Final P&L updated but the save failed — ${res.error || 'press Save New Version'}`, 'error'); return; }
-      addToast(`Final P&L updated — saved as ${versionName(res.version)} (a draft: switch it Live on the Version Page)`);
+      if (!check.ok) { addToast(`Template updated but not saved — ${check.errors[0]}`, 'error'); return; }
+      const note = [
+        plan.swaps.length ? 'Final P&L is one formula [P&L]' : '',
+        plan.remove.length ? `removed ${plan.remove.map((h) => h.name).join(', ')}` : '',
+        ...plan.formulaFixes.map((x) => `${x.header.name} formula fixed`),
+      ].filter(Boolean).join(' · ');
+      const res = await draft.saveNewVersion({ note, config: result });
+      if (!res.ok) { addToast(`Template updated but the save failed — ${res.error || 'press Save New Version'}`, 'error'); return; }
+      addToast(`Template updated — saved as ${versionName(res.version)} (a draft: switch it Live on the Version Page)`);
     } catch {
-      addToast('Final P&L updated but the save failed — press Save New Version', 'error');
+      addToast('Template updated but the save failed — press Save New Version', 'error');
     } finally {
       setRunning(null);
     }
@@ -41,16 +46,26 @@ export default function FinalPlFixBanner({ draft }) {
   return (
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-action/30 bg-action-soft px-3 py-2 text-[12px] text-foreground">
       <div className="min-w-0 flex-1 space-y-1">
-        <p>
-          <span className="font-semibold">Final P&amp;L update:</span> Final P&amp;L becomes one formula,{' '}
-          <code className="font-mono">[{shown.pl?.name || 'P&L'}]</code>. These go:{' '}
-          <span className="font-medium">{shown.remove.map((h) => h.name).join(', ')}</span>.
-        </p>
-        <p className="text-muted">
-          Every formula and Total rule that used them switches to that marketplace&rsquo;s P&amp;L
-          ({shown.swaps.filter((s) => s.to).map((s) => s.to.name).join(', ')}) — the same value, so the numbers stay the same.
-          It saves what is in the editor as a new draft version; switch it Live on the Version Page.
-        </p>
+        <p className="font-semibold">Template update</p>
+        {shown.remove.length > 0 && (
+          <p>
+            {shown.swaps.length > 0 && <>Final P&amp;L becomes one formula, <code className="font-mono">[{shown.pl?.name || 'P&L'}]</code>. </>}
+            These go and stay gone: <span className="font-medium">{shown.remove.map((h) => h.name).join(', ')}</span>.
+            {shown.swaps.length > 0 && (
+              <span className="text-muted">
+                {' '}Anything that used them switches to that marketplace&rsquo;s P&amp;L ({shown.swaps.filter((s) => s.to).map((s) => s.to.name).join(', ')}) — the same value.
+              </span>
+            )}
+          </p>
+        )}
+        {shown.formulaFixes.map((x) => (
+          <p key={x.header.id}>
+            <span className="font-medium">{x.header.name}</span> has text left over after its end, so it gives nothing — and neither do the
+            Tax Ledger and P&amp;L that use it. Fixed to: <code className="break-all font-mono">{x.to}</code>
+            <span className="block break-all text-muted">Now: <code className="font-mono">{x.from}</code></span>
+          </p>
+        ))}
+        <p className="text-muted">It saves what is in the editor as a new draft version; switch it Live on the Version Page.</p>
         {shown.problem && <p className="font-medium text-neg">Can&rsquo;t be done yet: {shown.problem}</p>}
       </div>
       <button

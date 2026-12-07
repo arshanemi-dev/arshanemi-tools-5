@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { finalPlFixPlan, withFinalPlFix } from '@/lib/profitLoss/finalPlFix';
-import { withHeadersRenamed } from '@/lib/profitLoss/headerUsage';
+import { SKIP_KEY, withHeadersRenamed, withoutHeaders } from '@/lib/profitLoss/headerUsage';
+import { linkedHeadersOf, withAllMarketplaceHeaders, withMarketplaceHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
 const link = (headerId, marketplaceId) => ({ marketplaceLink: { headerId, marketplaceId } });
 const h = (id, name, extra = {}) => ({ id, name, type: 'number', formula: '', ...extra });
@@ -26,7 +27,7 @@ function template() {
     tabs: [],
     graphs: [],
     overviewTabs: [{ id: 'ov', name: 'Meesho', headerIds: ['fpl', 'ms_fpl', 'ms_pl'], totals: { ms_pct: { mode: 'formula', formula: '[Meesho_Final P&L]/2' } } }],
-    marketplaces: [],
+    marketplaces: [{ id: 'ms', name: 'Meesho', fileSlots: [] }, { id: 'fk', name: 'Flipkart', fileSlots: [] }],
   };
 }
 
@@ -78,4 +79,48 @@ test('a rename still rewrites every formula after the formula-switch helper spli
   const byId = new Map(out.headers.map((x) => [x.id, x]));
   assert.equal(byId.get('ms_pl').name, 'Meesho_PL');
   assert.equal(byId.get('ms_fpl').formula, '[Meesho_PL]');
+});
+
+test('the deleted ones stay deleted: the editor’s fill-in of missing marketplace headers skips them', () => {
+  const out = withFinalPlFix(template());
+  const byName = new Map(out.headers.map((x) => [x.name, x]));
+  assert.deepEqual(byName.get('Final P&L')[SKIP_KEY].sort(), ['fk', 'ms']);
+  assert.deepEqual(byName.get('Final P&L After Ads')[SKIP_KEY], ['fk']);
+  const filled = withAllMarketplaceHeaders(out); // what every edit and save runs
+  assert.equal(linkedHeadersOf(filled.headers, 'fpl').size, 0);
+  assert.deepEqual([...linkedHeadersOf(filled.headers, 'ads').keys()], ['ms']);
+  assert.equal(finalPlFixPlan(filled), null, 'nothing comes back → the banner stays gone');
+});
+
+test('a deleted marketplace row of any Our Header stays deleted until it is made again', () => {
+  const cfg = {
+    headers: [
+      h('c', 'Cancelled', { fromHeaders: ['c_ms', 'c_fk'] }),
+      h('c_ms', 'Meesho_Cancelled', link('c', 'ms')),
+      h('c_fk', 'Flipkart_Cancelled', link('c', 'fk')),
+    ],
+    marketplaces: [{ id: 'ms', name: 'Meesho', fileSlots: [] }, { id: 'fk', name: 'Flipkart', fileSlots: [] }],
+  };
+  const gone = withAllMarketplaceHeaders(withoutHeaders(cfg, ['c_fk']));
+  assert.deepEqual([...linkedHeadersOf(gone.headers, 'c').keys()], ['ms']);
+  assert.deepEqual(gone.headers.find((x) => x.id === 'c')[SKIP_KEY], ['fk']);
+  // "+ Marketplace" makes it again — and it is off the list
+  const back = withMarketplaceHeaderAdded(gone, 'c', 'fk').config;
+  assert.deepEqual([...linkedHeadersOf(back.headers, 'c').keys()].sort(), ['fk', 'ms']);
+  assert.equal(back.headers.find((x) => x.id === 'c')[SKIP_KEY], undefined);
+  // deleting the Our Header itself takes its rows with it — nothing to remember
+  assert.equal(withoutHeaders(cfg, ['c', 'c_ms', 'c_fk']).headers.length, 0);
+});
+
+test('the broken Flipkart_Net Sales formula is put right — only that exact text', () => {
+  const broken = 'IF(COUNT([Account Name], "Flipkart*") > 0, SUM([Flipkart_Dispatch Amount])+SUM([Flipkart_Return Amount]), 1/0) In])-SUM([Flipkart_TDS In])-SUM([Flipkart_Marketplace GST In])-SUM([Flipkart_Claim Amount]), 1/0)';
+  const cfg = { headers: [h('ns', 'Flipkart_Net Sales', { type: 'formula', formula: broken })], marketplaces: [] };
+  const plan = finalPlFixPlan(cfg);
+  assert.equal(plan.formulaFixes.length, 1);
+  assert.deepEqual(plan.remove, []);
+  const out = withFinalPlFix(cfg, plan);
+  assert.equal(out.headers[0].formula, 'IF(COUNT([Account Name], "Flipkart*") > 0, SUM([Flipkart_Dispatch Amount])+SUM([Flipkart_Return Amount]), 1/0)');
+  assert.equal(finalPlFixPlan(out), null);
+  // any other text is the admin's own — left alone
+  assert.equal(finalPlFixPlan({ headers: [h('ns', 'Flipkart_Net Sales', { type: 'formula', formula: 'SUM([X])' })] }), null);
 });
