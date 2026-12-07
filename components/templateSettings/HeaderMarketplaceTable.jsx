@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { AGGREGATE_BUILTIN_NAMES, FORMATS, HEADER_DESCRIPTION_MAX_WORDS, HEADER_TYPES, capWords, makeHeader } from '@/data/templateSchema';
@@ -22,6 +22,7 @@ import { FORMULA_NOTE_MAX, joinFormulaText, splitFormulaText } from '@/lib/profi
 import ReadsFromCell, { ReadsChips } from './ReadsFromCell';
 import { columnIndex, withHeaderColumns } from '@/lib/profitLoss/headerColumns';
 import { formulaPickSections } from '@/lib/profitLoss/formulaPicks';
+import { parseFolded, shownGroupRows, toggledFold, withFolds } from '@/lib/profitLoss/foldedRows';
 
 // Header › New — every Our Header with its marketplace headers, in one
 // table edited in place:
@@ -59,10 +60,17 @@ import { formulaPickSections } from '@/lib/profitLoss/formulaPicks';
 // Header's own row every marketplace's) and its formula, set together in the
 // row; the formula builder's Header List offers the Our Headers and that
 // marketplace's own sub headers only. With both, the formula is what counts.
+//
+// Every Our Header with marketplace rows has a Show / Hide button under its
+// name: Hide folds those rows into one line ("4 rows hidden" + their names),
+// Show opens them again. Show all / Hide all above the table do every Our
+// Header at once. Only the view changes — nothing in the template — and
+// it is remembered in this browser (lib/profitLoss/foldedRows.js).
 
 const TYPE_LABEL = { formula: 'Formula', number: 'Number', text: 'Text', alphanumeric: 'Alphanumeric', date: 'Date' };
 const EMPTY_KEY = 'pl-template-header-new-empty-v2'; // 'on' = show marketplace rows not made yet (hidden by default)
 const COMMON_KEY = 'pl-template-header-new-common'; // show each Our Header's own "All · common" row
+const FOLD_KEY = 'pl-template-header-new-folded'; // the Our Headers whose marketplace rows are folded away
 const COLUMNS = [
   { key: 'market', label: 'Market Place', width: 9 },
   { key: 'final', label: 'Final Header Name', width: 14, hint: 'A marketplace header is always named <Marketplace>_<Our Header> — it follows both' },
@@ -119,6 +127,22 @@ export default function HeaderMarketplaceTable({
     try { window.localStorage.setItem(COMMON_KEY, on ? 'off' : 'on'); } catch { /* ignore */ }
     return !on;
   });
+  // The Our Headers whose marketplace rows are folded away (their Show /
+  // Hide button, Show all / Hide all) — all open by default, remembered in
+  // this browser.
+  const [folded, setFolded] = useState(() => new Set());
+  useEffect(() => {
+    try { setFolded(parseFolded(window.localStorage.getItem(FOLD_KEY))); } catch { /* keep the default */ } // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
+  const changeFolds = (change) => setFolded((prev) => {
+    const next = change(prev);
+    if (next !== prev) {
+      try { window.localStorage.setItem(FOLD_KEY, JSON.stringify([...next])); } catch { /* ignore */ }
+    }
+    return next;
+  });
+  const toggleFold = (id) => changeFolds((prev) => toggledFold(prev, id));
+  const setFolds = (ids, fold) => changeFolds((prev) => withFolds(prev, ids, fold));
 
   // Oldest marketplace first, as everywhere in the Header section.
   const mps = useMemo(() => [...marketplaces]
@@ -454,6 +478,7 @@ export default function HeaderMarketplaceTable({
     const problem = marketplaceHeaderProblem(config, base.id, mpId);
     if (!mp || problem) { if (problem) addToast(problem, 'error'); return; }
     setConfig((c) => withMarketplaceHeaderAdded(c, base.id, mpId).config);
+    setFolds([base.id], false); // the new row opens for editing — so it must be in view
     setOpenKey(`${base.id}|${mpId}`);
     addToast(`“${finalHeaderName(mp.marketplaceName, base.name)}” made — write its formula or pick the columns it reads, then Save`);
   };
@@ -482,6 +507,7 @@ export default function HeaderMarketplaceTable({
   };
   const q = query.trim();
   const groups = [];
+  const foldable = []; // the Our Headers on screen with marketplace rows — what Show all / Hide all do
   if (adding) {
     groups.push({
       key: '__new__',
@@ -511,7 +537,7 @@ export default function HeaderMarketplaceTable({
       .filter((s) => s.header || (canTake && showEmpty));
     if (q && ![base.name, ...subs.map((s) => s.header?.name || s.expected), ...extras.map((h) => h.name)].some((n) => matches(n, q))) continue;
 
-    const rows = !showCommon && subs.length > 0 ? [] : [{
+    const own = !showCommon && subs.length > 0 ? [] : [{
       key: `${base.id}|common`,
       num: base.id, // its own unique id
       idTitle: `${base.name} — ${base.id}`,
@@ -524,9 +550,10 @@ export default function HeaderMarketplaceTable({
       onDelete: base.reserved ? undefined : () => onDelete(base.id),
       deleteTitle: linked.size ? `Delete “${base.name}” and its marketplace headers` : `Delete “${base.name}”`,
     }];
+    const market = []; // its marketplace rows — what its Show / Hide button folds
     subs.forEach((s) => {
       const n = mps.indexOf(s.mp) + 1;
-      rows.push({
+      market.push({
         key: `${base.id}|${s.mp.id}`,
         num: s.header?.id || '—', // every sub header's own id; none until it is made
         idTitle: s.header ? `${s.header.name} — ${s.header.id} (${s.mp.marketplaceName}, #${n})` : 'Not made yet — it gets its id when saved',
@@ -549,7 +576,7 @@ export default function HeaderMarketplaceTable({
       const linkedElsewhere = !!linkOf(h);
       const fake = { id: null, marketplaceName: 'its marketplace' };
       const render = subRender({ base, header: h, mp: fake, expected: h.name });
-      rows.push({
+      market.push({
         key: `${base.id}|x|${h.id}`,
         num: h.id,
         idTitle: `${h.name} — ${h.id} (not linked to a marketplace)`,
@@ -586,6 +613,35 @@ export default function HeaderMarketplaceTable({
       });
     }
 
+    // Folded (its Hide button): one line in place of its marketplace rows —
+    // how many, their names, and Show to open them again.
+    const isFolded = market.length > 0 && folded.has(base.id);
+    if (market.length) foldable.push(base.id);
+    const hiddenNames = market.map((r) => r.texts.final).filter(Boolean);
+    const rows = shownGroupRows({
+      own,
+      market,
+      folded: isFolded,
+      summary: {
+        key: `${base.id}|folded`,
+        num: '—',
+        idTitle: `${market.length} marketplace row${market.length === 1 ? '' : 's'} hidden`,
+        tone: 'ghost',
+        texts: { market: 'Rows hidden', final: hiddenNames.join(', '), formula: '', description: '', details: '' },
+        render: (col) => {
+          if (col === 'market') {
+            return (
+              <button type="button" onClick={() => toggleFold(base.id)} title={`Show “${base.name}”'s marketplace rows`} className="inline-flex items-center gap-1 rounded-full border border-divider-light px-2 py-0.5 text-[11.5px] font-medium text-link hover:bg-card-hover">
+                <ChevronRight size={12} /> Show {market.length} row{market.length === 1 ? '' : 's'}
+              </button>
+            );
+          }
+          if (col === 'final') return <Muted title={hiddenNames.join('\n')}>{hiddenNames.join(', ') || `${market.length} hidden`}</Muted>;
+          return null;
+        },
+      },
+    });
+
     if (!rows.length) {
       rows.push({
         key: `${base.id}|none`,
@@ -617,6 +673,17 @@ export default function HeaderMarketplaceTable({
               </button>
             )}
           </span>
+          {market.length > 0 && (
+            <button
+              type="button"
+              onClick={() => toggleFold(base.id)}
+              aria-expanded={!isFolded}
+              title={isFolded ? `Show “${base.name}”'s ${market.length} marketplace row${market.length === 1 ? '' : 's'}` : `Hide “${base.name}”'s ${market.length} marketplace row${market.length === 1 ? '' : 's'}`}
+              className="inline-flex w-fit items-center gap-1 rounded-full border border-divider-light px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-card-hover"
+            >
+              {isFolded ? <ChevronRight size={12} /> : <ChevronDown size={12} />} {isFolded ? 'Show' : 'Hide'} {market.length} row{market.length === 1 ? '' : 's'}
+            </button>
+          )}
           <span className="select-all break-all font-mono text-[10px] text-subtle" title="Its unique id">{base.id}</span>
           {addable.length > 0 && (
             <CellSelect
@@ -651,6 +718,27 @@ export default function HeaderMarketplaceTable({
         </button>
         <Chip active={showEmpty} onClick={toggleEmpty}>Rows not made yet</Chip>
         <Chip active={showCommon} onClick={toggleCommon}>Common rows</Chip>
+        {foldable.length > 0 && (
+          <span className="inline-flex items-center gap-0.5 rounded-full border border-divider-light p-0.5" title="Open or fold the marketplace rows of every Our Header shown">
+            <span className="pl-2.5 pr-1 text-[12.5px] font-semibold text-foreground">Marketplace rows</span>
+            <button
+              type="button"
+              onClick={() => setFolds(foldable, false)}
+              disabled={!foldable.some((id) => folded.has(id))}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-medium text-foreground hover:bg-card-hover disabled:opacity-40"
+            >
+              <ChevronDown size={13} /> Show all
+            </button>
+            <button
+              type="button"
+              onClick={() => setFolds(foldable, true)}
+              disabled={foldable.every((id) => folded.has(id))}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-medium text-foreground hover:bg-card-hover disabled:opacity-40"
+            >
+              <ChevronRight size={13} /> Hide all
+            </button>
+          </span>
+        )}
         {suggestions.length > 0 && (
           <button
             type="button"
