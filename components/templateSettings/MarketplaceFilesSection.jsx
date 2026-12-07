@@ -1,8 +1,8 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
-  Check, Copy, Download, ExternalLink, FileSpreadsheet, Loader2, Pencil, Plus, Search, Sigma, Store, Trash2, Upload, Wand2, X,
+  Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, FileSpreadsheet, Loader2, Pencil, Plus, Search, Sigma, Store, Trash2, Upload, Wand2, X,
 } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import Modal from '@/components/admin/Modal';
@@ -13,6 +13,7 @@ import { formulasBySheet, headerIdTable, headerPath, withAllHeaderIds } from '@/
 import { marketplaceTableOptions, marketplaceTableView } from '@/lib/profitLoss/marketplaceTableView';
 import ColumnFilterButton from '@/components/dashboard/ColumnFilterButton';
 import { withPaymentTemplates } from '@/lib/profitLoss/paymentTemplates';
+import { parseFolded, toggledFold, withFolds } from '@/lib/profitLoss/foldedRows';
 import SheetHeadersUploader from './SheetHeadersUploader';
 
 // Template Settings › All Marketplaces — every marketplace, its files and
@@ -29,9 +30,15 @@ import SheetHeadersUploader from './SheetHeadersUploader';
 // from the `payment tamplate/` sample reports. Header Ids are made from the
 // path (lib/profitLoss/headerIds.js). Like every Template Settings edit,
 // it all goes into the Global Settings draft — Save New Version keeps it.
+//
+// Every marketplace has a Show / Hide button in its cell: Hide folds its
+// files and headers into one line, Show opens them again; Show all / Hide
+// all beside the Marketplaces chips do every marketplace shown. Only the
+// view changes — remembered in this browser (lib/profitLoss/foldedRows.js).
 
 const LATER = ' — Save New Version to keep it';
 const LIMIT = 10; // headers shown per file before "Show all"
+const FOLD_KEY = 'pl-template-all-marketplaces-folded'; // the marketplaces whose files are folded away
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -329,6 +336,20 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
   const [sort, setSort] = useState(null); // { key, dir: 'asc' | 'desc' }
   const [menuOpen, setMenuOpen] = useState(false); // a funnel menu is open — the table makes room for it
   const [openFiles, setOpenFiles] = useState(() => new Set()); // files showing every header
+  // The marketplaces whose files are folded away (their Show / Hide button,
+  // Show all / Hide all) — all open by default, remembered in this browser.
+  const [folded, setFolded] = useState(() => new Set());
+  useEffect(() => {
+    try { setFolded(parseFolded(window.localStorage.getItem(FOLD_KEY))); } catch { /* keep the default */ } // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
+  const changeFolds = (change) => setFolded((prev) => {
+    const next = change(prev);
+    if (next !== prev) {
+      try { window.localStorage.setItem(FOLD_KEY, JSON.stringify([...next])); } catch { /* ignore */ }
+    }
+    return next;
+  });
+  const toggleFold = (id) => changeFolds((prev) => toggledFold(prev, id));
   const [uploadFor, setUploadFor] = useState(null); // { mpId, slotId }
   const [deletingFile, setDeletingFile] = useState(null); // { mpId, slotId, label, mpName }
   const [seedOpen, setSeedOpen] = useState(false);
@@ -370,6 +391,7 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
     let n = slots.length + 1;
     while (taken.has(`file ${n}`)) n += 1;
     patchSlots(mpId, (list) => [...list, makeFileSlot(`File ${n}`, 'aux')]);
+    changeFolds((prev) => withFolds(prev, [mpId], false)); // the new file is in view
   }
 
   function renameFile(mpId, slotId, label) {
@@ -439,6 +461,7 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
   }, [mpIds, table]);
   const view = useMemo(() => marketplaceTableView(table, { mpIds: picked, filters, sort, search: q }), [table, picked, filters, sort, q]);
   const filterCount = Object.values(filters).filter((x) => x?.values).length;
+  const foldable = view.filter((m) => m.files.length > 0).map((m) => m.id); // what Show all / Hide all do
   // A header / sheet filter shows every header it keeps — no "Show all" row.
   const narrowedHeaders = !!(s || filters.header?.values || filters.formula?.values);
   const shownCount = {
@@ -583,6 +606,27 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
               </button>
             );
           })}
+          {foldable.length > 0 && (
+            <span className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-divider p-0.5" title="Open or fold the files of every marketplace shown">
+              <span className="pl-2.5 pr-1 text-[12px] font-semibold text-foreground">Files</span>
+              <button
+                type="button"
+                onClick={() => changeFolds((prev) => withFolds(prev, foldable, false))}
+                disabled={!foldable.some((id) => folded.has(id))}
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-foreground hover:bg-card-hover disabled:opacity-40"
+              >
+                <ChevronDown size={13} /> Show all
+              </button>
+              <button
+                type="button"
+                onClick={() => changeFolds((prev) => withFolds(prev, foldable, true))}
+                disabled={foldable.every((id) => folded.has(id))}
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-foreground hover:bg-card-hover disabled:opacity-40"
+              >
+                <ChevronRight size={13} /> Hide all
+              </button>
+            </span>
+          )}
         </div>
       )}
 
@@ -646,7 +690,8 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
                   const toggle = !narrowedHeaders && f.matched.length > LIMIT;
                   return { f, shown, toggle, count: Math.max(1, shown.length + (toggle ? 1 : 0)) };
                 });
-                const mpSpan = fileRows.reduce((n, x) => n + x.count, 0) || 1;
+                const isFolded = fileRows.length > 0 && folded.has(m.id);
+                const mpSpan = isFolded ? 1 : fileRows.reduce((n, x) => n + x.count, 0) || 1;
                 const full = table.find((x) => x.id === m.id); // every file, not only the ones the search shows
                 const mpHeaders = (full?.files || []).reduce((n, f) => n + f.headers.length, 0);
 
@@ -655,6 +700,17 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
                     <div className="sticky top-11 space-y-2">
                       <EditableName value={m.name} onCommit={(v) => v.trim() && onRenameMarketplace(m.id, v.trim())} className="text-[13.5px] font-bold text-foreground" />
                       <p className="text-[11px] text-subtle">{plural(full?.files.length || 0, 'file')} · {plural(mpHeaders, 'header')}</p>
+                      {fileRows.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => toggleFold(m.id)}
+                          aria-expanded={!isFolded}
+                          title={isFolded ? `Show ${m.name}'s files and headers` : `Hide ${m.name}'s files and headers`}
+                          className="inline-flex w-fit items-center gap-1 rounded-full border border-divider px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-card-hover"
+                        >
+                          {isFolded ? <ChevronRight size={12} /> : <ChevronDown size={12} />} {isFolded ? 'Show' : 'Hide'} {plural(fileRows.length, 'file')}
+                        </button>
+                      )}
                       <div className="flex flex-wrap gap-1">
                         <SmallButton tone="action" onClick={() => addFile(m.id)} title="Add a file to this marketplace"><Plus size={11} /> File</SmallButton>
                         {onOpenMarketplace && (
@@ -665,6 +721,21 @@ export default function MarketplaceFilesSection({ draft, onRenameMarketplace, on
                     </div>
                   </td>
                 );
+
+                if (isFolded) {
+                  const hiddenHeaders = fileRows.reduce((n, x) => n + x.f.matched.length, 0);
+                  return (
+                    <tr key={m.id}>
+                      {mpCell}
+                      <td colSpan={3} className={`${td} text-[12px] text-subtle`}>
+                        <span className="mr-2">{plural(fileRows.length, 'file')} · {plural(hiddenHeaders, 'header')} hidden: {fileRows.map((x) => x.f.label).join(', ')}</span>
+                        <button type="button" onClick={() => toggleFold(m.id)} className="inline-flex items-center gap-1 font-medium text-action hover:underline">
+                          <ChevronRight size={12} /> Show
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                }
 
                 if (!fileRows.length) {
                   return (

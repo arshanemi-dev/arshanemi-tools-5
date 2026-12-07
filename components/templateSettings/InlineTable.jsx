@@ -10,6 +10,7 @@ import { columnOptions } from '@/lib/profitLoss/columnFilter';
 import { LEAD, cellTextOf, leadTextOf, visibleGroups } from '@/lib/profitLoss/tableView';
 import { joinFormulaText, splitFormulaText } from '@/lib/profitLoss/formulaNote';
 import { describeFormula } from '@/lib/profitLoss/formulaDescribe';
+import { formulaReadProblem } from '@/lib/profitLoss/formula';
 import { AGGREGATE_BUILTIN_NAMES, capWords, refsIn, wordCount } from '@/data/templateSchema';
 import FormulaEditor from './FormulaEditor';
 
@@ -354,7 +355,9 @@ export function Tag({ children, tone = 'plain', title }) {
 export const Muted = ({ children, title }) => <span title={title} className="text-[12px] italic text-subtle">{children}</span>;
 
 // What's wrong with a formula, in words: names in [brackets] that aren't a
-// header (or a built-in), and a formula that names its own header.
+// header (or a built-in), a formula that names its own header, and one that
+// can't be read at all (formula.js formulaReadProblem — text left over from
+// an edit, a "(" not closed…; Save New Version refuses those too).
 export function formulaProblems(formula, names = [], ownName = '') {
   if (!String(formula || '').trim()) return [];
   const known = new Set([...names, ...AGGREGATE_BUILTIN_NAMES].map(norm));
@@ -363,7 +366,23 @@ export function formulaProblems(formula, names = [], ownName = '') {
   const unknown = refs.filter((r) => !known.has(norm(r)));
   if (unknown.length) out.push(`Not a header: ${unknown.map((r) => `[${r}]`).join(', ')}`);
   if (ownName && refs.some((r) => norm(r) === norm(ownName))) out.push('It uses itself — that never works out');
+  const unreadable = formulaReadProblem(formula, readNames(names, ownName));
+  if (unreadable) out.push(unreadable);
   return out;
+}
+
+// Every name a formula may use — the same list each time for the same
+// headers (each row leaves out its own name), so formula.js builds its
+// reader once for all of them instead of once per row.
+const READ_NAMES = new Map();
+function readNames(names, ownName) {
+  const list = [...new Set([...names, ownName, ...AGGREGATE_BUILTIN_NAMES].filter(Boolean))].sort();
+  const key = list.join('\u0000');
+  if (!READ_NAMES.has(key)) {
+    if (READ_NAMES.size >= 8) READ_NAMES.clear();
+    READ_NAMES.set(key, list);
+  }
+  return READ_NAMES.get(key);
 }
 
 function Problems({ list }) {

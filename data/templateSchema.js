@@ -14,6 +14,7 @@
 
 import { nanoid } from 'nanoid';
 import { MAX_OVERVIEW_LEVELS, overviewLevelIds } from '@/lib/profitLoss/overviewTree';
+import { formulaReadProblem } from '@/lib/profitLoss/formula';
 import { RESERVED_HEADER_NAMES, makeFixedHeaders } from './fixedHeaders';
 
 export const CONFIG_SCHEMA_VERSION = 1;
@@ -323,11 +324,21 @@ export function validateGlobalConfig(config) {
     headerNames.has(ref.toLowerCase()) ||
     AGGREGATE_BUILTIN_NAMES.some((b) => b.toLowerCase() === ref.toLowerCase());
 
+  // A formula that can't be read at all gives nothing on the dashboard —
+  // and neither does every formula built on it — so it isn't saved
+  // (formula.js formulaReadProblem: text left over from an edit, a "(" not
+  // closed…). Header formulas, Title Card values and Total-row rules.
+  const refNames = [...headers.map((h) => h?.name).filter(Boolean), ...AGGREGATE_BUILTIN_NAMES];
+  const unreadable = (formula, what) => {
+    const why = formulaReadProblem(formula, refNames);
+    if (why) push(`${what}: ${why}`);
+  };
   for (const h of headers) {
     if (h?.type !== 'formula' || !h.formula) continue;
     for (const ref of refsIn(h.formula)) {
       if (!knownRef(ref)) push(`header "${h.name || h.id}" references unknown [${ref}]`);
     }
+    unreadable(h.formula, `header "${h.name || h.id}" formula`);
   }
   if (hasFormulaCycle(headers)) push('headers contain a circular formula reference');
 
@@ -343,6 +354,8 @@ export function validateGlobalConfig(config) {
       for (const ref of refsIn(c[slot]?.formula)) {
         if (!knownRef(ref)) push(`title card "${c.name || c.id}" ${slot} references unknown [${ref}]`);
       }
+      // a Number / Text value is taken as typed (formula.js evaluateValueBlockTyped)
+      if (c[slot]?.type !== 'number' && c[slot]?.type !== 'text') unreadable(c[slot]?.formula, `title card "${c.name || c.id}" ${slot === 'mainValue' ? 'main' : 'sub'} value`);
     }
   }
 
@@ -358,12 +371,19 @@ export function validateGlobalConfig(config) {
     for (const id of headerIdsUsed) if (!headerIds.has(id)) push(`graph "${g.name || g.id}" references unknown header`);
   }
 
+  const nameOfId = new Map(headers.map((h) => [h?.id, h?.name]));
+  function totalRulesReadable(t, what) {
+    for (const [id, r] of Object.entries(t.totals || {})) {
+      if (r?.mode === 'formula' && r.formula) unreadable(r.formula, `${what} Total rule of "${nameOfId.get(id) || id}"`);
+    }
+  }
   checkUniqueNames(tabs, 'tab', push);
   for (const t of tabs) {
     if (!t?.id) { push('every tab needs an id'); continue; }
     for (const id of t.titleCardIds || []) if (!cardIds.has(id)) push(`tab "${t.name || t.id}" references unknown title card`);
     for (const id of t.graphIds || []) if (!graphIds.has(id)) push(`tab "${t.name || t.id}" references unknown graph`);
     for (const id of t.headerIds || []) if (!headerIds.has(id)) push(`tab "${t.name || t.id}" references unknown header`);
+    totalRulesReadable(t, `tab "${t.name || t.id}"`);
   }
 
   checkUniqueNames(overviewTabs, 'overview tab', push);
@@ -380,6 +400,7 @@ export function validateGlobalConfig(config) {
     for (const id of levels) if (!headerIds.has(id)) push(`overview tab "${label}" hierarchy references unknown header`);
     for (const id of ov.titleCardIds || []) if (!cardIds.has(id)) push(`overview tab "${ov.name || ov.id}" references unknown title card`);
     for (const id of ov.graphIds || []) if (!graphIds.has(id)) push(`overview tab "${ov.name || ov.id}" references unknown graph`);
+    totalRulesReadable(ov, `overview tab "${label}"`);
   }
 
   // Everything Template Settings edits is versioned: a version also carries
