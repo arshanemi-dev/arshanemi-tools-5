@@ -13,6 +13,17 @@ import { versionName } from './useGlobalTemplateDraft';
 // editor still has something it changes. "Apply & Save New Version" makes
 // the change and saves what is in the editor as a new DRAFT version in one
 // go (like Clean Up) — never Live: that stays the Version Page's switch.
+
+// Formula changes with the same reason, together — [{ why, note, fixes }].
+function groupedFixes(fixes) {
+  const groups = new Map();
+  for (const x of fixes || []) {
+    if (!groups.has(x.why)) groups.set(x.why, { why: x.why, note: x.note, fixes: [] });
+    groups.get(x.why).fixes.push(x);
+  }
+  return [...groups.values()];
+}
+
 export default function FinalPlFixBanner({ draft }) {
   const { addToast } = useToast();
   const plan = useMemo(() => finalPlFixPlan(draft.config), [draft.config]);
@@ -30,7 +41,8 @@ export default function FinalPlFixBanner({ draft }) {
       const note = [
         plan.swaps.length ? 'Final P&L is one formula [P&L]' : '',
         plan.remove.length ? `removed ${plan.remove.map((h) => h.name).join(', ')}` : '',
-        ...plan.formulaFixes.map((x) => `${x.header.name} formula fixed`),
+        ...groupedFixes(plan.formulaFixes).map((g) => `${g.fixes.map((x) => x.header.name).join(', ')} ${g.note}`),
+        plan.descriptionFixes?.length ? 'hover descriptions updated' : '',
       ].filter(Boolean).join(' · ');
       const res = await draft.saveNewVersion({ note, config: result });
       if (!res.ok) { addToast(`Template updated but the save failed — ${res.error || 'press Save New Version'}`, 'error'); return; }
@@ -58,13 +70,27 @@ export default function FinalPlFixBanner({ draft }) {
             )}
           </p>
         )}
-        {shown.formulaFixes.map((x) => (
-          <p key={x.header.id}>
-            <span className="font-medium">{x.header.name}</span> has text left over after its end, so it gives nothing — and neither do the
-            Tax Ledger and P&amp;L that use it. Fixed to: <code className="break-all font-mono">{x.to}</code>
-            <span className="block break-all text-muted">Now: <code className="font-mono">{x.from}</code></span>
-          </p>
+        {groupedFixes(shown.formulaFixes).map((g) => (
+          <div key={g.why}>
+            <p>
+              <span className="font-medium">{g.fixes.map((x) => x.header.name).join(', ')}</span> {g.why}
+            </p>
+            <ul className="mt-0.5 space-y-0.5 pl-3">
+              {g.fixes.map((x) => (
+                <li key={x.header.id} className="break-all">
+                  <span className="font-medium">{x.header.name}</span> → <code className="font-mono">{x.to}</code>
+                  <span className="block text-muted">Now: <code className="font-mono">{x.from}</code></span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
+        {shown.descriptionFixes?.length > 0 && (
+          <p>
+            Hover descriptions that said &ldquo;delivered&rdquo; are updated to match:{' '}
+            <span className="font-medium">{shown.descriptionFixes.map((x) => x.header.name).join(', ')}</span>.
+          </p>
+        )}
         <p className="text-muted">It saves what is in the editor as a new draft version; switch it Live on the Version Page.</p>
         {shown.problem && <p className="font-medium text-neg">Can&rsquo;t be done yet: {shown.problem}</p>}
       </div>

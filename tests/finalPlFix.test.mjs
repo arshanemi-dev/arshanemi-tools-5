@@ -124,3 +124,33 @@ test('the broken Flipkart_Net Sales formula is put right — only that exact tex
   // any other text is the admin's own — left alone
   assert.equal(finalPlFixPlan({ headers: [h('ns', 'Flipkart_Net Sales', { type: 'formula', formula: 'SUM([X])' })] }), null);
 });
+
+test('Unsettled Amount / Order count every order not cancelled — only the exact old text, with their descriptions', () => {
+  const was = {
+    'Meesho_Unsettled Order': 'IF(COUNT([Account Name], "Meesho*") > 0, COUNTUNIQUE([Order-Id], [Transaction-Id], "=", [Meesho_Status], "Delivered"), 1/0)',
+    'Myntra_Unsettled Amount': 'IF(COUNT([Account Name], "Myntra*") > 0, SUM([Myntra_Dispatch Amount], [Transaction-Id], "=", [Myntra_Status], "C", [Myntra_Return Type], "="), 1/0)',
+  };
+  const cfg = {
+    headers: [
+      h('mo', 'Meesho_Unsettled Order', { type: 'formula', formula: was['Meesho_Unsettled Order'], description: 'Delivered orders the marketplace has not paid yet — no Transaction-Id.' }),
+      h('ya', 'Myntra_Unsettled Amount', { type: 'formula', formula: was['Myntra_Unsettled Amount'] }),
+      h('fo', 'Flipkart_Unsettled Order', { type: 'formula', formula: 'COUNTUNIQUE([Order-Id])', description: 'My own words' }),
+      h('uo', 'Unsettled Order', { description: 'Delivered orders the marketplace has not paid yet — no Transaction-Id.' }),
+    ],
+    marketplaces: [],
+  };
+  const plan = finalPlFixPlan(cfg);
+  assert.deepEqual(plan.formulaFixes.map((x) => x.header.name), ['Meesho_Unsettled Order', 'Myntra_Unsettled Amount']);
+  assert.deepEqual(plan.descriptionFixes.map((x) => x.header.name), ['Unsettled Order', 'Meesho_Unsettled Order']);
+  assert.equal(plan.problem, '');
+  const out = withFinalPlFix(cfg, plan);
+  const by = (id) => out.headers.find((x) => x.id === id);
+  assert.equal(by('mo').formula, 'IF(COUNT([Account Name], "Meesho*") > 0, COUNTUNIQUE([Order-Id], [Transaction-Id], "=", [Meesho_Status], "<>Cancelled"), 1/0)');
+  assert.equal(by('ya').formula, 'IF(COUNT([Account Name], "Myntra*") > 0, SUM([Myntra_Dispatch Amount], [Transaction-Id], "=", [Myntra_Status], "<>F"), 1/0)');
+  assert.match(by('mo').description, /not counting cancelled/);
+  assert.match(by('uo').description, /not counting cancelled/);
+  // the admin's own formula and words are left alone
+  assert.equal(by('fo').formula, 'COUNTUNIQUE([Order-Id])');
+  assert.equal(by('fo').description, 'My own words');
+  assert.equal(finalPlFixPlan(out), null);
+});

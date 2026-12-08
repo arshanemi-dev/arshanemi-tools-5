@@ -18,7 +18,8 @@ import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSecti
 // bucket — no manual per-slice formula, the chart IS the picked headers.
 // Rename / delete an item from the sidebar list; this panel edits whichever
 // one is active. The Current | New tabs before Full Page: New is GraphTable
-// — every graph in one table, edited in place.
+// — every graph in one table, edited in place. Current is hidden for now —
+// New always shows (SectionViewControls.jsx SHOW_CURRENT_VIEW).
 export default function GraphSection({ draft, activeId: activeIdProp, onActiveId }) {
   const { config, addItem, patchItem } = draft;
   const graphs = config.graphs || [];

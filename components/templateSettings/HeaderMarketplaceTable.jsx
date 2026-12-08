@@ -8,9 +8,9 @@ import { AGGREGATE_BUILTIN_NAMES, FORMATS, HEADER_DESCRIPTION_MAX_WORDS, HEADER_
 import { fixedHeaderType, isFixedHeader } from '@/data/fixedHeaders';
 import { headerNameProblem, isOurHeader, withHeaderUpdate } from '@/lib/profitLoss/headerUsage';
 import { mappedColumnsByHeader } from '@/lib/profitLoss/marketplaceHeaders';
-import { sortItems } from '@/lib/profitLoss/listSort';
+import { ourHeaderBases } from '@/lib/profitLoss/headerHierarchy';
 import {
-  canTakeMarketplaceHeaders, finalHeaderName, guessMarketplaceId, linkOf, linkSuggestions, linkedHeadersOf, prefixSplitter,
+  canTakeMarketplaceHeaders, finalHeaderName, guessMarketplaceId, linkOf, linkSuggestions, linkedHeadersOf,
   marketplaceHeaderPatch, marketplaceHeaderProblem, withHeaderLinked, withMarketplaceHeaderAdded, withOurHeaderAdded,
 } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import { Chip } from './HeaderGroupsRow';
@@ -193,13 +193,9 @@ export default function HeaderMarketplaceTable({
   // under the header it feeds).
   // A header named after a marketplace is a sub header by the rules — one
   // that couldn't be made one yet is listed above the table, not as an Our
-  // Header here.
-  const feedsAnother = useMemo(() => new Set(headers.flatMap((h) => (h.fromHeaders || []).filter((id) => id !== h.id))), [headers]);
+  // Header here. The Excel download lists the same (lib/profitLoss/headerHierarchy.js).
   const draftMps = config.marketplaces;
-  const bases = useMemo(() => {
-    const split = prefixSplitter(draftMps || []);
-    return sortItems(headers.filter((h) => !linkOf(h) && (!feedsAnother.has(h.id) || h.fromHeaders?.length) && (h.fromHeaders?.length || !split(h.name))), sort);
-  }, [headers, feedsAnother, sort, draftMps]);
+  const bases = useMemo(() => ourHeaderBases(headers, draftMps, sort), [headers, sort, draftMps]);
   const suggestions = useMemo(() => linkSuggestions(config), [config]);
 
   const notes = (text) => (String(text || '').trim() ? <p className="whitespace-pre-line break-words text-[12px] text-muted">{text}</p> : null);

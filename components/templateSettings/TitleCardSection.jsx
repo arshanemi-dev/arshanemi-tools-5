@@ -58,7 +58,8 @@ function ValueEditor({ label, value, onChange, refNames, listNames, sections, pr
 // (search + Name / Created sort — ListSearchSort) beside the editor for
 // whichever card is active; it shares the active card with the sidebar list,
 // where rename / delete live. The Current | New tabs before Full Page: New
-// is TitleCardTable — every card in one table, edited in place.
+// is TitleCardTable — every card in one table, edited in place. Current is
+// hidden for now — New always shows (SectionViewControls.jsx SHOW_CURRENT_VIEW).
 export default function TitleCardSection({ draft, activeId: activeIdProp, onActiveId }) {
   const { config, addItem, patchItem } = draft;
   const cards = config.titleCards || [];

@@ -16,6 +16,7 @@ import MarketplaceFilterRow from './MarketplaceFilterRow';
 import { groupIdOf } from '@/lib/profitLoss/headerGroups';
 import ListSearchSort from './ListSearchSort';
 import { downloadCategoriesWorkbook } from '@/lib/sheet/mappingWorkbook';
+import { downloadHeaderHierarchyWorkbook } from '@/lib/sheet/headerHierarchyWorkbook';
 import { diffOurHeadersSheet, downloadOurHeadersSheet, readOurHeadersSheet, withAcceptedSheetChanges } from '@/lib/sheet/ourHeadersSheet';
 import HeaderImportModal from './HeaderImportModal';
 import HeaderMarketplaceTable from './HeaderMarketplaceTable';
@@ -53,6 +54,8 @@ import FinalPlFixBanner from './FinalPlFixBanner';
 // The Current | New tabs before Full Page switch the whole section: Current
 // is all of the above; New is HeaderMarketplaceTable — every Our Header
 // with one row per marketplace ("Meesho_Cancelled"…), edited in place.
+// The old Current view is hidden for now — the section always shows New
+// (SectionViewControls.jsx SHOW_CURRENT_VIEW).
 const VIEW_KEY = 'pl-template-header-view'; // the Show: Mapped / Unmapped toggles
 
 export default function HeaderSection({ draft, activeId: activeIdProp, onActiveId, marketplaces = null, mappingSaver = null, headerGroups = null }) {
@@ -390,6 +393,29 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
     }
   };
 
+  // New › Download Excel — the New table Our Header by Our Header, each with
+  // its marketplace headers under it, then a sheet per marketplace
+  // (lib/sheet/headerHierarchyWorkbook.js). Every Our Header (whatever the
+  // search), the marketplaces ticked in the Market Places row, in the
+  // section's sort order; what's on screen, saved or not.
+  const [hierarchyDownloading, setHierarchyDownloading] = useState(false);
+  const downloadHierarchy = async () => {
+    setHierarchyDownloading(true);
+    try {
+      await downloadHeaderHierarchyWorkbook({
+        config,
+        marketplaces: marketplaces ? marketplaces.filter((m) => shownMarketplaceIds.includes(m.id)) : null,
+        headerGroups: groupsReady ? headerGroups.headerGroups : null,
+        isHidden: groupsReady ? headerGroups.isHidden : () => false,
+        sort,
+      });
+    } catch {
+      addToast('Could not build the headers Excel', 'error');
+    } finally {
+      setHierarchyDownloading(false);
+    }
+  };
+
   const mpCount = marketplaces?.length ?? 0;
   const saving = !!mappingSaver?.saving;
   const btn = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium';
@@ -432,6 +458,27 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
             selectedIds={shownMarketplaceIds}
             onToggle={toggleMarketplace}
             onAll={setAllMarketplaces}
+            end={(
+              <>
+                <button
+                  type="button"
+                  onClick={() => setInfoOpen(true)}
+                  title="How to write formulas (with examples), how mapping works, and a check of this template’s formula and mapped headers"
+                  className={`${btn} border-accent/40 text-accent hover:bg-accent/5`}
+                >
+                  <BookOpen size={14} /> Headers Formula Info
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadHierarchy}
+                  disabled={hierarchyDownloading || !headers.length}
+                  title="Download as Excel — All Headers (each Our Header, then its marketplace headers under it, which Excel can fold: id, market place, final name, the columns it reads, formula note and formula, hover description, type, format, Sum / Avg, shown / hidden, category, your notes, where it's used), then one sheet per marketplace"
+                  className={`${btn} border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
+                >
+                  {hierarchyDownloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Download Excel
+                </button>
+              </>
+            )}
           />
           <ListSearchSort
             className="px-4"

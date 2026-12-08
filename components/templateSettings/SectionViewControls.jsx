@@ -13,9 +13,14 @@ const VIEWS = [
   ['new', 'New', 'Everything in one table — edit any row in place'],
 ];
 
+// The old Current views are hidden (asked for on 2026-12-08): the Header,
+// Title Card and Graph sections always show New, with no Current | New tabs.
+// Their code stays — true brings the tabs and the Current views back.
+export const SHOW_CURRENT_VIEW = false;
+
 // Which view a section shows — 'current' | 'new', remembered per section in
-// this browser. Read after mount, so the server's and the browser's first
-// render match.
+// this browser ('new' always while SHOW_CURRENT_VIEW is off). Read after
+// mount, so the server's and the browser's first render match.
 export function useSectionView(section) {
   const [view, setView] = useState('current');
   useEffect(() => {
@@ -28,10 +33,11 @@ export function useSectionView(section) {
     setView(next);
     try { window.localStorage.setItem(viewKey(section), next); } catch { /* ignore */ }
   }, [section]);
-  return [view, choose];
+  return [SHOW_CURRENT_VIEW ? view : 'new', choose];
 }
 
 export function SectionViewTabs({ value, onChange }) {
+  if (!SHOW_CURRENT_VIEW) return null;
   return (
     <div role="tablist" aria-label="View" className="inline-flex items-center gap-0.5 rounded-full border border-divider-light p-0.5">
       {VIEWS.map(([key, label, hint]) => (
