@@ -23,6 +23,7 @@ import HeaderMarketplaceTable from './HeaderMarketplaceTable';
 import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSectionView } from './SectionViewControls';
 import { linkOf, linkedHeadersOf, withOurHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import FinalPlFixBanner from './FinalPlFixBanner';
+import PendingOrderIdBanner from './PendingOrderIdBanner';
 
 // Header — Our Headers (the global config's own headers) and their mapping
 // onto every marketplace's saved sheet headers:
@@ -394,8 +395,8 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
   };
 
   // New › Download Excel — the New table Our Header by Our Header, each with
-  // its marketplace headers under it, then a sheet per marketplace
-  // (lib/sheet/headerHierarchyWorkbook.js). Every Our Header (whatever the
+  // its marketplace headers under it, a sheet per marketplace, and how every
+  // formula and mapping works (lib/sheet/headerHierarchyWorkbook.js). Every Our Header (whatever the
   // search), the marketplaces ticked in the Market Places row, in the
   // section's sort order; what's on screen, saved or not.
   const [hierarchyDownloading, setHierarchyDownloading] = useState(false);
@@ -448,6 +449,8 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
 
       {/* The one-time Final P&L update — only while there is something left to do */}
       <FinalPlFixBanner draft={draft} />
+      {/* The new Pending Order Id header — Apply only changes the editor */}
+      <PendingOrderIdBanner draft={draft} />
 
       {pane === 'new' ? (
         <div className={`space-y-3 rounded-xl border border-divider bg-background py-4 ${full ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
@@ -472,7 +475,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
                   type="button"
                   onClick={downloadHierarchy}
                   disabled={hierarchyDownloading || !headers.length}
-                  title="Download as Excel — All Headers (each Our Header, then its marketplace headers under it, which Excel can fold: id, market place, final name, the columns it reads, formula note and formula, hover description, type, format, Sum / Avg, shown / hidden, category, your notes, where it's used), then one sheet per marketplace"
+                  title="Download as Excel — Read Me, All Headers (each Our Header with its marketplace headers under it), one sheet per marketplace, Formulas Explained (how and why each formula works), Our Header Mapping, Column Mapping, Title Cards, Tab Total Rows, Formula Guide and Mapping Guide"
                   className={`${btn} border-divider-light text-foreground hover:bg-card-hover disabled:opacity-40`}
                 >
                   {hierarchyDownloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Download Excel

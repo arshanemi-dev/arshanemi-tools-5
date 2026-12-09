@@ -42,6 +42,8 @@ test('flags the mistakes seen on real templates', () => {
   assert.match(warn('[&MS Dispatch Order]/TOTAL([&MS All Orders])', { format: 'pct' }).join(' '), /without ×100/);
   assert.match(warn('[&MS Dispatch Ordr]*2').join(' '), /\[&MS Dispatch Ordr\] is not a header/);
   assert.match(warn('IF([&MS Status] = "Return", 1, 0)').join(' '), /Comparing with text/);
+  // …but a SUM / COUNT filter value — "=" (blank), "<>Cancelled" — is no comparison
+  assert.deepEqual(warn('SUM([&MS Dispatch Order], [Order-Id], "=", [&MS Status], "<>Cancelled")'), []);
   assert.match(warn('[&MS Dispatch Order]', { name: '&MS Dispatch Contribution %' }).join(' '), /Contribution/);
   // Fine as written: nothing to say.
   assert.deepEqual(warn('([&MS Dispatch Order]*100)/TOTAL([&MS All Orders])', { format: 'pct', name: '&MS Dispatch Contribution %' }), []);
