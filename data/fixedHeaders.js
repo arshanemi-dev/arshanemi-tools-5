@@ -66,6 +66,27 @@ export const FIXED_HEADERS = [
     sheetAliases: ['COGS', 'Cost', 'Unit Cost', 'Product Cost', 'Cost Price', 'Purchase Price', 'Buy Price'],
   },
   {
+    // Asked for on 2026-12-14 — "Min Payout": the least the marketplace should pay for one
+    // order of this SKU — typed per SKU in its own box, like Product Cost,
+    // or brought by the SKU Cost sheet (its column comes right after Product
+    // Cost). Not a cost: nothing in the P&L takes it off — a formula reads
+    // it ([Min Payout]) to check what was really paid against it.
+    // `description`: its hover text (ⓘ) on the dashboard, until the admin
+    // writes their own.
+    // `tabAfter`: when it is first added, it goes into the Upload File &
+    // Cost Sheet tab right after Product Cost (withFixedHeaders).
+    key: 'minPayout',
+    id: 'hdr_min_payout_product',
+    name: 'Min Payout',
+    type: 'number',
+    skuCost: true,
+    tabAfter: 'cogs',
+    aliases: ['Min Payouts (Product)', 'Min Payout (Product)', 'Min Payouts', 'Minimum Payout'],
+    sheetAliases: ['Min Amount', 'Min Payout Amount', 'Minimum Amount', 'Min Settlement', 'Minimum Settlement'],
+    description: 'Set here the minimum amount you expect to receive from the e-commerce platform (Meesho, Flipkart, Myntra) for one order of this product, after all their fees and deductions.',
+    hint: 'The minimum amount the e-commerce platform should pay for one order of this product — typed per SKU on the dashboard (Upload File & Cost Sheet) or from the SKU Cost sheet.',
+  },
+  {
     // A rate, not a cost (`rate`): the product's GST %. Typed per SKU in its
     // own box on the dashboard, like Product Cost, or brought by the SKU Cost
     // sheet — changing it prices that SKU's orders again (skuCosts.js
@@ -175,6 +196,7 @@ function makeFixedHeader(def) {
     showInTable: true,
     reserved: true,
     fixedKey: def.key,
+    ...(def.description ? { description: def.description } : {}),
   };
 }
 
@@ -202,6 +224,9 @@ function renameRefs(formula, renames) {
   });
 }
 
+// The dashboard tab the SKU's cost boxes are typed in ("Upload File & Cost Sheet").
+const UPLOAD_TAB = /upload|cost sheet/i;
+
 const sameHeader = (a, b) => Object.keys(b).every((k) => a[k] === b[k]);
 
 // `config` with every fixed header present and locked: an existing header
@@ -220,9 +245,10 @@ export function withFixedHeaders(config) {
 
   let headers = current;
   const renames = new Map(); // lower-cased old name → new name
+  const made = []; // the fixed headers this config had none of
   for (const def of FIXED_HEADERS) {
     const existing = existingFor(def, headers);
-    if (!existing) { headers = [...headers, makeFixedHeader(def)]; continue; }
+    if (!existing) { headers = [...headers, makeFixedHeader(def)]; made.push(def); continue; }
     const computed = existing.type === 'formula' && !!existing.formula;
     const fixed = {
       ...existing,
@@ -234,6 +260,8 @@ export function withFixedHeaders(config) {
       format: computed ? existing.format : formatFor(def, existing.format),
       reserved: true,
       fixedKey: def.key,
+      // its built-in hover text, while the admin hasn't written one
+      ...(def.description && !String(existing.description ?? '').trim() ? { description: def.description } : {}),
     };
     if (sameHeader(existing, fixed)) continue;
     const oldName = String(existing.name ?? '').trim();
@@ -251,6 +279,23 @@ export function withFixedHeaders(config) {
   if (headers === current) return config;
 
   const next = { ...config, headers };
+  // A fixed header made just now with a `tabAfter` (Min Payouts (Product))
+  // goes into the Upload / Cost Sheet tab, right after that header. Only
+  // when it is first made: taken off the tab later, it stays off.
+  const toTab = made.filter((def) => def.tabAfter);
+  if (toTab.length && Array.isArray(config.tabs)) {
+    next.tabs = config.tabs.map((t) => {
+      if (!UPLOAD_TAB.test(String(t?.name ?? ''))) return t;
+      let ids = Array.isArray(t.headerIds) ? t.headerIds : [];
+      for (const def of toTab) {
+        const after = headers.find((h) => h?.fixedKey === def.tabAfter);
+        const at = after ? ids.indexOf(after.id) : -1;
+        if (at < 0 || ids.includes(def.id)) continue;
+        ids = [...ids.slice(0, at + 1), def.id, ...ids.slice(at + 1)];
+      }
+      return ids === t.headerIds ? t : { ...t, headerIds: ids };
+    });
+  }
   if (!renames.size) return next;
   next.headers = headers.map((h) => (h.type === 'formula' && h.formula ? { ...h, formula: renameRefs(h.formula, renames) } : h));
   if (Array.isArray(config.titleCards)) {

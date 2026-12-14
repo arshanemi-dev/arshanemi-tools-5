@@ -155,3 +155,20 @@ test('an Overview (one row per account) shows each marketplace’s own values', 
   assert.deepEqual([cell(fl, ALL), cell(fl, PCT), cell(fl, SALES)], [2, 50, 600]); // was 2, 0, 0 — Meesho's 0s won
   assert.deepEqual([cell(ms, ALL), cell(ms, PCT), cell(ms, SALES)], [4, 25, 400]);
 });
+
+test('a per-order formula whose main header is Avg: its Total row is the average of the rows', () => {
+  const PL = { id: 'h_pl', name: 'Meesho_P&L', type: 'number' };
+  const DISP = { id: 'h_disp', name: 'Meesho_Dispatch Order', type: 'number' };
+  const MAIN = { id: 'h_ppo', name: 'P&L Per Order (Dispatched)', type: 'number', format: 'money', combine: 'avg' };
+  const SUB = { id: 'h_ppo_m', name: 'Meesho_P&L Per Order (Dispatched)', type: 'formula', format: 'money', formula: '[Meesho_P&L]/[Meesho_Dispatch Order]', ...link('mp_meesho', 'h_ppo') };
+  const rows = [
+    { cells: { h_pl: { raw: 100 }, h_disp: { raw: 10 }, h_ppo_m: { raw: 10 } } },
+    { cells: { h_pl: { raw: 300 }, h_disp: { raw: 10 }, h_ppo_m: { raw: 30 } } },
+    { cells: { h_pl: { raw: 40 }, h_disp: { raw: 20 }, h_ppo_m: { raw: 2 } } },
+  ];
+  const headers = [PL, DISP, MAIN, SUB];
+  assert.equal(tableTotals(headers, rows, [SUB.id])[SUB.id].raw, 14); // (10 + 30 + 2) / 3, not 440 / 40
+  // Main header left on Sum: still the formula over the totals.
+  const onSum = [PL, DISP, { ...MAIN, combine: 'sum' }, SUB];
+  assert.equal(tableTotals(onSum, rows, [SUB.id])[SUB.id].raw, 11);
+});
