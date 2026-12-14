@@ -52,3 +52,26 @@ test('one saved as "Min Payouts (Product)" is renamed Min Payout', () => {
   const old = { ...once, headers: once.headers.map((x) => (x.fixedKey === 'minPayout' ? { ...x, name: 'Min Payouts (Product)' } : x)) };
   assert.equal(withFixedHeaders(old).headers.find((x) => x.fixedKey === 'minPayout').name, 'Min Payout');
 });
+
+test('Total row Average of a per-order cost: per order (158), not the average of the rows’ totals', async () => {
+  const { tableTotals } = await import('@/lib/profitLoss/tableTotals');
+  const pc = { id: 'pc', name: 'Product Cost', type: 'number', format: 'money', fixedKey: 'cogs' };
+  const mp = { id: 'mp', name: 'Min Payout', type: 'number', format: 'money', fixedKey: 'minPayout' };
+  // rows: 7 orders, 1 order, 4 orders — each shows one order's value
+  const rows = [
+    { cells: { pc: { raw: 158, total: 1106, orders: 7 }, mp: { raw: 200, total: 1400, orders: 7 } } },
+    { cells: { pc: { raw: 158, orders: 1 }, mp: { raw: 200, orders: 1 } } },
+    { cells: { pc: { raw: 100, total: 400, orders: 4 }, mp: { raw: 150, total: 600, orders: 4 } } },
+  ];
+  const avg = { pc: { mode: 'avg' }, mp: { mode: 'avg' } };
+  const t = tableTotals([pc, mp], rows, ['pc', 'mp'], avg);
+  assert.equal(t.pc.raw, 138.666667); // (1106 + 158 + 400) ÷ 12 orders
+  assert.equal(t.mp.raw, 183.333333); // (1400 + 200 + 600) ÷ 12
+  // all the same → that value
+  const same = rows.map((r) => ({ cells: { pc: { ...r.cells.pc, raw: 158, total: r.cells.pc.total ? 158 * r.cells.pc.orders : undefined } } }));
+  assert.equal(tableTotals([pc], same, ['pc'], { pc: { mode: 'avg' } }).pc.raw, 158);
+  // Sum still adds every order; Min / Max read the per-order values
+  assert.equal(tableTotals([pc], rows, ['pc'], { pc: { mode: 'sum' } }).pc.raw, 1664);
+  assert.equal(tableTotals([pc], rows, ['pc'], { pc: { mode: 'max' } }).pc.raw, 158);
+  assert.equal(tableTotals([pc], rows, ['pc'], { pc: { mode: 'min' } }).pc.raw, 100);
+});
