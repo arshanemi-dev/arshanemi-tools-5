@@ -5,20 +5,28 @@ import { Check } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import { validateGlobalConfig } from '@/data/templateSchema';
 import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLoss/pendingSettlementTab';
+import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
-// Template Settings › Header — the Pending Settlement tab change
-// (lib/profitLoss/pendingSettlementTab.js), offered while there is something
-// left to do. "Apply" only puts it in the editor, as an unsaved change like
-// any edit: Save New Version keeps it, the Version Page makes it Live.
+// Template Settings › Header — one-time tab changes, each offered while
+// there is something left to do:
+//   - Pending Settlement (lib/profitLoss/pendingSettlementTab.js)
+//   - Claim & Low Settlement (lib/profitLoss/lowSettlementTab.js)
+// "Apply" only puts the change in the editor, as an unsaved change like any
+// edit: Save New Version keeps it, the Version Page makes it Live.
 
-export default function PendingSettlementTabBanner({ draft }) {
+const CHANGES = [
+  { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
+  { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
+];
+
+function TabChange({ draft, change }) {
   const { addToast } = useToast();
-  const plan = useMemo(() => pendingSettlementPlan(draft.config), [draft.config]);
+  const plan = useMemo(() => change.planOf(draft.config), [change, draft.config]);
   if (!plan) return null;
 
   const apply = () => {
-    const result = withPendingSettlementTab(draft.config, plan);
+    const result = change.apply(draft.config, plan);
     const check = validateGlobalConfig(withMarketplaceHeaderLinks(result));
     if (!check.ok) { addToast(`Not applied — ${check.errors[0]}`, 'error'); return; }
     draft.setConfig(result);
@@ -29,7 +37,7 @@ export default function PendingSettlementTabBanner({ draft }) {
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-action/30 bg-action-soft px-3 py-2 text-[12px] text-foreground">
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-semibold">Tab change: {plan.tab.name}</p>
-        <p>Show only the orders not paid yet (no Transaction-Id) and not cancelled.</p>
+        <p>{change.text}</p>
         {plan.steps.length > 0 && (
           <ul className="list-disc space-y-0.5 pl-5">
             {plan.steps.map((s) => <li key={s}>{s}</li>)}
@@ -48,4 +56,8 @@ export default function PendingSettlementTabBanner({ draft }) {
       </button>
     </div>
   );
+}
+
+export default function PendingSettlementTabBanner({ draft }) {
+  return CHANGES.map((change) => <TabChange key={change.id} draft={draft} change={change} />);
 }

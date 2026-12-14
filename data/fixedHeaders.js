@@ -23,6 +23,8 @@
 export const ACCOUNT_NAME_KEY = 'accountName';
 export const REVIEW_KEY = 'review';
 export const REVIEW_REASON_KEY = 'reviewReason';
+// Low Settlement Order-Id — worked out per order (lib/profitLoss/lowSettlement.js).
+export const LOW_SETTLEMENT_KEY = 'lowSettlementOrderId';
 
 // `aliases` = other spellings of an existing header that is adopted as this
 // one; `sheetAliases` = further column names an uploaded SKU Cost sheet may
@@ -119,6 +121,20 @@ export const FIXED_HEADERS = [
     sheetAliases: ['Office Expense', 'Other Expense', 'Other Expanse'],
   },
   {
+    // Worked out by the dashboard per order (lib/profitLoss/lowSettlement.js):
+    // the Order-Id of a settled order, not returned / exchanged / cancelled,
+    // paid less than its SKU's Min Payout (else its Product Cost). Blank on
+    // every other order. `worksItself`: no marketplace headers under it.
+    key: LOW_SETTLEMENT_KEY,
+    id: 'hdr_low_settlement_order_id',
+    name: 'Low Settlement Order-Id',
+    type: 'text',
+    worksItself: true,
+    aliases: ['Low Settlement Order Id'],
+    description: 'Orders the e-commerce platform paid less than it should have: settled, never returned, exchanged or cancelled, and the total settlement for the order is below the SKU’s Min Payout — or its Product Cost when no Min Payout is set.',
+    hint: 'Worked out by the dashboard for every order — the Order-Id when the order’s settlement is below its SKU’s Min Payout (else its Product Cost), with no return or exchange. Blank otherwise.',
+  },
+  {
     key: REVIEW_KEY,
     id: 'hdr_review',
     name: 'Review',
@@ -197,6 +213,7 @@ function makeFixedHeader(def) {
     reserved: true,
     fixedKey: def.key,
     ...(def.description ? { description: def.description } : {}),
+    ...(def.worksItself ? { worksItself: true } : {}),
   };
 }
 
@@ -262,6 +279,7 @@ export function withFixedHeaders(config) {
       fixedKey: def.key,
       // its built-in hover text, while the admin hasn't written one
       ...(def.description && !String(existing.description ?? '').trim() ? { description: def.description } : {}),
+      ...(def.worksItself ? { worksItself: true } : {}),
     };
     if (sameHeader(existing, fixed)) continue;
     const oldName = String(existing.name ?? '').trim();
