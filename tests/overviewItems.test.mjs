@@ -23,10 +23,16 @@ const config = (levels, shown) => ({
 });
 const leaves = (nodes) => nodes.flatMap((n) => (n.children?.length ? leaves(n.children) : [n]));
 
-test('Level SKU, no order column → 1 × 4 sizes × 2 accounts = 8 plain rows', () => {
+test('Level SKU, Size not shown → one row per account, every size added up', () => {
   const ov = resolveTemplate(config(['hdr_sku'], []), { canonicalRows: rows }).overviews.ov;
-  assert.equal(ov.tree.length, 8);
+  assert.equal(ov.tree.length, 2);
   assert.ok(ov.tree.every((n) => !n.children.length));
+  assert.ok(ov.tree.every((n) => n.rowCount === 12));
+});
+
+test('Level SKU, Size column shown → 1 × 4 sizes × 2 accounts = 8 plain rows', () => {
+  const ov = resolveTemplate(config(['hdr_sku'], ['hdr_size']), { canonicalRows: rows }).overviews.ov;
+  assert.equal(ov.tree.length, 8);
   assert.ok(ov.tree.every((n) => n.rowCount === 3));
 });
 
@@ -61,18 +67,29 @@ test('a custom "SKU ID" header (mapped to the sheet, not the built-in SKU) as Le
   assert.ok(ov.tree.every((n) => n.children.length === 3 && !String(n.cells.hdr_size.raw).includes(',')));
 });
 
-test('Size column not shown → the SKU row names its size', () => {
+test('Size column not shown → not split by size, the label stays the SKU', () => {
   const ov = resolveTemplate(config(['hdr_sku', RESERVED_HEADER_IDS.orderId], []), { canonicalRows: rows }).overviews.ov;
-  assert.deepEqual([...new Set(ov.tree.map((n) => n.value))], ['SKU1 · S', 'SKU1 · M', 'SKU1 · L', 'SKU1 · XL']);
+  assert.equal(ov.tree.length, 2); // one per account
+  assert.ok(ov.tree.every((n) => n.value === 'SKU1' && n.children.length === 12));
 });
 
-test('Level Order Id only → each order split by SKU + Size', () => {
+test('Level Order Id only, SKU / Size not shown → one row per order, no SKU in its name', () => {
   const two = [
     { rowId: 'a', company: 'A', sku: 'SKU1', platform: 'meesho', orderDate: '2026-11-01', orderId: 'O1', meta: { Size: 'S' } },
-    { rowId: 'b', company: 'A', sku: 'SKU1', platform: 'meesho', orderDate: '2026-11-01', orderId: 'O1', meta: { Size: 'M' } },
+    { rowId: 'b', company: 'A', sku: 'SKU2', platform: 'meesho', orderDate: '2026-11-01', orderId: 'O1', meta: { Size: 'M' } },
   ];
   const ov = resolveTemplate(config([RESERVED_HEADER_IDS.orderId], []), { canonicalRows: two }).overviews.ov;
-  assert.deepEqual(ov.tree.map((n) => n.value), ['O1 · SKU1 · S', 'O1 · SKU1 · M']);
+  assert.deepEqual(ov.tree.map((n) => n.value), ['O1']);
+  assert.equal(ov.tree[0].rowCount, 2);
+});
+
+test('a row with no value at a level ("(No Order Id)") is hidden', () => {
+  const some = [
+    { rowId: 'a', company: 'A', sku: 'SKU1', platform: 'meesho', orderDate: '2026-11-01', orderId: 'O1', meta: {} },
+    { rowId: 'b', company: 'A', sku: 'SKU2', platform: 'meesho', orderDate: '2026-11-01', orderId: '', meta: {} },
+  ];
+  const ov = resolveTemplate(config([RESERVED_HEADER_IDS.orderId], []), { canonicalRows: some }).overviews.ov;
+  assert.deepEqual(ov.tree.map((n) => n.value), ['O1']);
 });
 
 test('Order Id shown → split per order too (24 rows)', () => {
