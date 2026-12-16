@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Check } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import { validateGlobalConfig } from '@/data/templateSchema';
-import { SITE_AMOUNT, SITE_ID, SITE_TAB, SITE_TYPE, siteIdAmountPlan, withSiteIdAmount } from '@/lib/profitLoss/siteIdAmount';
+import { NEFT_CARD, SITE_AMOUNT, SITE_ID, SITE_TAB, SITE_TYPE, siteIdAmountPlan, withSiteIdAmount } from '@/lib/profitLoss/siteIdAmount';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
 
 // Template Settings › Header — "Site Id" + "Site Type" + "Site Amount" for
@@ -85,6 +85,12 @@ export default function SiteIdAmountBanner({ draft }) {
             New Overview Tab <span className="font-medium">{SITE_TAB}</span> with only: Transaction-Id → {SITE_ID} (its levels), Order-Id, {SITE_TYPE}, {SITE_AMOUNT} (added up). Orders have no {SITE_ID}, so they don&rsquo;t show there.
           </p>
         )}
+        {!plan.card && (
+          <p>
+            New Title Card <span className="font-medium">{NEFT_CARD}</span> = {SITE_AMOUNT} added up (under it: how many NEFT payouts){plan.host ? <> on the <span className="font-medium">{plan.host.name}</span> tab</> : ' — add it to a tab yourself'}. Clicking it opens <span className="font-medium">{SITE_TAB}</span>, with the card&rsquo;s name, value and a Back button in place of the tab strip.
+          </p>
+        )}
+        {plan.cardNeedsLink && <p>The <span className="font-medium">{NEFT_CARD}</span> card will open <span className="font-medium">{SITE_TAB}</span> when clicked.</p>}
         {plan.tabNeedsOrderId && <p>Order-Id is added to the <span className="font-medium">{SITE_TAB}</span> tab as its first column.</p>}
         <p className="text-muted">No formula uses the Site headers, so the P&amp;L doesn&rsquo;t change. Apply puts it in the editor only: press Save New Version to keep it, then switch it Live on the Version Page.</p>
         {plan.problem && <p className="font-medium text-neg">Can&rsquo;t be done yet: {plan.problem}</p>}

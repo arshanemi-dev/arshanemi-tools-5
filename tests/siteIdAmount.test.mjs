@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeHeader, RESERVED_HEADER_IDS, validateGlobalConfig } from '../data/templateSchema.js';
-import { SITE_AMOUNT, SITE_ID, SITE_TAB, SITE_TYPE, siteColumns, siteIdAmountPlan, withSiteIdAmount } from '../lib/profitLoss/siteIdAmount.js';
+import { NEFT_CARD, SITE_AMOUNT, SITE_ID, SITE_TAB, SITE_TYPE, siteColumns, siteIdAmountPlan, withSiteIdAmount } from '../lib/profitLoss/siteIdAmount.js';
 import { linkOf, withMarketplaceHeaderLinks } from '../lib/profitLoss/marketplaceHeaderLinks.js';
 import { readHeaderFromRow } from '../lib/profitLoss/resolveTemplate.js';
+import { cardTabTarget, linkableTabs } from '../lib/profitLoss/titleCardLinks.js';
 
 // Flipkart's Settled Transaction Report: one Site Id ([sheet]-[its id]) and
 // one Site Amount (its Settlement Value) mapped on every sheet.
@@ -198,4 +199,42 @@ test('Site Id mapped to an Order item ID (an earlier Apply) comes off', () => {
   const fixed = withSiteIdAmount(first, plan);
   assert.ok(!fixed.marketplaces[1].fileSlots[1].mappings.some((m) => m.headerId === subId.id && m.sheetHeader === 'Order item ID'));
   assert.equal(siteIdAmountPlan(fixed), null);
+});
+
+// ── the NEFT Amount Title Card ─────────────────────────────────────────────
+
+test('Apply makes a NEFT Amount card (Site Amount added up) that opens the Site Settlement tab, on the Flipkart tab', () => {
+  const c = config();
+  c.overviewTabs = [{ id: 'ov_bank', name: 'Banking', headerIds: [], titleCardIds: [], hierarchyHeaderIds: [RESERVED_HEADER_IDS.transactionId], fixedHeaderId: RESERVED_HEADER_IDS.transactionId }, { id: 'ov_fk', name: 'Flipkart', headerIds: [], titleCardIds: ['tc_old'], hierarchyHeaderIds: [RESERVED_HEADER_IDS.transactionId], fixedHeaderId: RESERVED_HEADER_IDS.transactionId }];
+  c.titleCards = [{ id: 'tc_old', name: 'Old', mainValue: { type: 'formula', formula: '1', format: 'int' }, subValue: { type: 'formula', formula: '', format: 'int' } }];
+  const plan = siteIdAmountPlan(c);
+  assert.equal(plan.card, null);
+  assert.equal(plan.host.name, 'Flipkart');
+  const next = withSiteIdAmount(c, plan);
+  assert.equal(validateGlobalConfig(withMarketplaceHeaderLinks(next)).ok, true);
+  const card = next.titleCards.find((x) => x.name === NEFT_CARD);
+  const tab = next.overviewTabs.find((t) => t.name === SITE_TAB);
+  assert.equal(card.mainValue.formula, `[${SITE_AMOUNT}]`);
+  assert.equal(card.openTabId, tab.id);
+  assert.deepEqual(cardTabTarget(next, card), { id: tab.id, name: SITE_TAB, overview: true });
+  assert.deepEqual(next.overviewTabs.find((t) => t.name === 'Flipkart').titleCardIds, ['tc_old', card.id]);
+  assert.deepEqual(next.overviewTabs.find((t) => t.name === 'Banking').titleCardIds, []);
+  assert.equal(siteIdAmountPlan(next), null);
+
+  // A NEFT Amount card of the admin's own that opens nothing gets linked — not a second one.
+  const own = { ...next, titleCards: next.titleCards.map((x) => (x.id === card.id ? { ...x, openTabId: '' } : x)) };
+  const fix = siteIdAmountPlan(own);
+  assert.equal(fix.cardNeedsLink, true);
+  const linked = withSiteIdAmount(own, fix);
+  assert.equal(linked.titleCards.filter((x) => x.name === NEFT_CARD).length, 1);
+  assert.equal(linked.titleCards.find((x) => x.name === NEFT_CARD).openTabId, tab.id);
+  assert.equal(siteIdAmountPlan(linked), null);
+});
+
+test('a card opens a Tab or an Overview Tab — none when its tab is gone', () => {
+  const cfg = { tabs: [{ id: 't1', name: 'Upload' }], overviewTabs: [{ id: 'o1', name: 'Banking' }] };
+  assert.deepEqual(linkableTabs(cfg).map((t) => [t.id, t.overview]), [['t1', false], ['o1', true]]);
+  assert.equal(cardTabTarget(cfg, { openTabId: 'o1' }).name, 'Banking');
+  assert.equal(cardTabTarget(cfg, { openTabId: 'gone' }), null);
+  assert.equal(cardTabTarget(cfg, {}), null);
 });

@@ -59,6 +59,8 @@ import NoTemplateTabBar from './NoTemplateTabBar';
 import TemplatesLoadError from './TemplatesLoadError';
 import UploadProgress, { SavingRowsLine } from './UploadProgress';
 import AdsLedgerNotice from './AdsLedgerNotice';
+import TitleCardDrillBar from './TitleCardDrillBar';
+import { TitleCardLinkContext } from './titleCardLink';
 import MissingCostNotice from './MissingCostNotice';
 const HistoryDrawer = dynamic(() => import('./HistoryDrawer'));
 const MergedCommonHeadersTable = dynamic(() => import('./MergedCommonHeadersTable'));
@@ -595,12 +597,22 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // switching templates (or hiding the current tab in edit mode) can't leave a
   // dangling id (no setState-in-effect).
   const [preferredTabId, setPreferredTabId] = useState(null);
+  // A Title Card that opens a tab (titleCardLinks.js), clicked: { cardId,
+  // name, tabId, fromTabId, main, sub, format, signed } — that tab is open
+  // with the tab strip hidden, under a bar with the card and a Back button.
+  // Its tab may be one the strip doesn't show. Gone (its tab deleted) → off.
+  const [drill, setDrill] = useState(null);
+  const drillTab = useMemo(
+    () => (drill ? [...(config.tabs || []), ...(config.overviewTabs || [])].find((t) => t.id === drill.tabId) || null : null),
+    [drill, config.tabs, config.overviewTabs],
+  );
   const activeTabId = useMemo(() => {
+    if (drillTab) return drillTab.id;
     if (preferredTabId === TRANSACTIONS_TAB_ID) return TRANSACTIONS_TAB_ID;
     if (visibleTabs.some((t) => t.id === preferredTabId)) return preferredTabId;
     if (visibleOverviewTabs.some((o) => o.id === preferredTabId)) return preferredTabId;
     return visibleStrip[0]?.id ?? null;
-  }, [preferredTabId, visibleTabs, visibleOverviewTabs, visibleStrip]);
+  }, [drillTab, preferredTabId, visibleTabs, visibleOverviewTabs, visibleStrip]);
   const showTransactions = activeTabId === TRANSACTIONS_TAB_ID;
   // The header bar's Columns dropdown: the columns hidden for now on the open
   // page (lib/profitLoss/hiddenColumns.js). Never saved — opening another
@@ -1089,9 +1101,28 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     router.push(`/profit-loss/position-settings${activeMarketplace ? `?m=${encodeURIComponent(activeMarketplace.id)}` : ''}`);
   };
 
+  // A Title Card that opens a tab (titleCardLinks.js): open it, remembering
+  // the tab it was clicked on and the value it showed there; Back returns.
+  const cardLink = useMemo(() => ({
+    config,
+    onOpen: (card, value) => setDrill({
+      cardId: card.id,
+      name: card.name,
+      tabId: card.openTabId,
+      fromTabId: activeTabId,
+      value,
+      format: card.mainValue?.format || 'money',
+      signed: !!card.mainValue?.signed,
+    }),
+  }), [config, activeTabId]);
+  const backFromCard = useCallback(() => {
+    if (drill?.fromTabId) setPreferredTabId(drill.fromTabId);
+    setDrill(null);
+  }, [drill]);
+
   const activeOverview = resolved.overviews?.[activeTabId] || null;
   const showOverview = (config.overviewTabs || []).some((tab) => tab.id === activeTabId);
-  const activeTab = visibleTabs.find((t) => t.id === activeTabId) || null;
+  const activeTab = visibleTabs.find((t) => t.id === activeTabId) || (drillTab && !showOverview ? drillTab : null);
   const activeOverviewTab = (config.overviewTabs || []).find((o) => o.id === activeTabId) || null;
   // What the Columns dropdown lists: the open page's table columns as shown
   // — an Overview's without its hierarchy levels, a table's without its
@@ -1264,18 +1295,30 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }
 
   return (
+    <TitleCardLinkContext.Provider value={cardLink}>
     <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden px-2">
-        <DashboardTabBar
-          strip={visibleStrip}
-          overviewIds={overviewIds}
-          activeKey={activeTabId}
-          onSelect={setPreferredTabId}
-          showTemplateSettings={canManageTemplates}
-          onOpenTemplateSettings={openTemplateSettings}
-          showPositions={loggedIn}
-          onOpenPositions={openPositionSettings}
-        />
+        {drillTab ? (
+          <TitleCardDrillBar
+            name={drill.name}
+            tabName={drillTab.name}
+            value={resolved.titleCardValues?.[drill.cardId]?.main ? resolved.titleCardValues[drill.cardId] : drill.value}
+            format={drill.format}
+            signed={drill.signed}
+            onBack={backFromCard}
+          />
+        ) : (
+          <DashboardTabBar
+            strip={visibleStrip}
+            overviewIds={overviewIds}
+            activeKey={activeTabId}
+            onSelect={setPreferredTabId}
+            showTemplateSettings={canManageTemplates}
+            onOpenTemplateSettings={openTemplateSettings}
+            showPositions={loggedIn}
+            onOpenPositions={openPositionSettings}
+          />
+        )}
 
         {/* On every tab: the filters are needed everywhere — the upload
             controls only where uploadTab says (showUploads). */}
@@ -1482,5 +1525,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
 
 
     </div>
+    </TitleCardLinkContext.Provider>
   );
 }

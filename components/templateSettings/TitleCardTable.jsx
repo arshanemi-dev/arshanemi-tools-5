@@ -9,10 +9,13 @@ import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { allHeaderSections } from '@/lib/profitLoss/formulaPicks';
 import { matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
 import { itemUsages, withoutTitleCard } from '@/lib/profitLoss/sectionItems';
+import { cardTabTarget, linkableTabs } from '@/lib/profitLoss/titleCardLinks';
 import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaNoteText, Muted, Tag } from './InlineTable';
 
 // Title Card › New — every title card in one table, edited in place:
-//   Id | Title Card Name | Formula · Main Value | Formula · Sub Value | Hover Description | Details | Edit / Delete / Save
+//   Id | Title Card Name | Formula · Main Value | Formula · Sub Value | Opens Tab | Hover Description | Details | Edit / Delete / Save
+// Opens Tab: clicking the card on the dashboard opens that Tab / Overview Tab,
+// the tab strip hidden under a bar with the card and Back (titleCardLinks.js).
 // The Hover Description is the ⓘ beside the card's name on the dashboard
 // (KpiCard). Details = each value's type + format, and the admin's own notes.
 // Colours stay in the Current view.
@@ -20,11 +23,12 @@ import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaNoteT
 const VALUE_TYPES = [['formula', 'Formula'], ['number', 'Number'], ['text', 'Text']];
 const TYPE_LABEL = Object.fromEntries(VALUE_TYPES);
 const COLUMNS = [
-  { key: 'name', label: 'Title Card Name', width: 13 },
-  { key: 'main', label: 'Formula · Main Value', width: 21 },
-  { key: 'sub', label: 'Formula · Sub Value', width: 18 },
-  { key: 'description', label: 'Hover Description', width: 17, hint: 'Shown on the dashboard when hovering the ⓘ beside the card name' },
-  { key: 'details', label: 'Details', width: 15, hint: 'Each value’s type and format, and your own notes' },
+  { key: 'name', label: 'Title Card Name', width: 12 },
+  { key: 'main', label: 'Formula · Main Value', width: 19 },
+  { key: 'sub', label: 'Formula · Sub Value', width: 16 },
+  { key: 'opens', label: 'Opens Tab', width: 11, hint: 'Clicking the card on the dashboard opens this tab — the tab strip hides, with the card’s name, value and a Back button' },
+  { key: 'description', label: 'Hover Description', width: 15, hint: 'Shown on the dashboard when hovering the ⓘ beside the card name' },
+  { key: 'details', label: 'Details', width: 13, hint: 'Each value’s type and format, and your own notes' },
 ];
 
 const valuesOf = (c) => ({
@@ -37,6 +41,7 @@ const valuesOf = (c) => ({
   subFormat: c.subValue?.format || 'int',
   description: c.description || '',
   details: c.details || '',
+  openTabId: c.openTabId || '',
 });
 const BLANK = valuesOf({ name: '' });
 
@@ -55,6 +60,9 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
   // The full-page formula builder's columns: Our Headers, each marketplace's
   // own headers, the built-ins — with their ids (lib/profitLoss/formulaPicks.js).
   const sections = useMemo(() => allHeaderSections({ headers: config.headers, marketplaces: config.marketplaces }), [config.headers, config.marketplaces]);
+
+  // What a card can open: none, or any Tab / Overview Tab.
+  const tabOptions = [['', '— none —'], ...linkableTabs(config).map((t) => [t.id, `${t.name}${t.overview ? ' (Overview)' : ''}`])];
 
   const valueCell = (slot, card) => function valueCellOf({ editing, values: v, set, focus }) {
     const type = editing ? v[`${slot}Type`] : card[`${slot}Value`]?.type || 'formula';
@@ -85,6 +93,11 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
       );
     }
     if (col === 'main' || col === 'sub') return valueCell(col, card)(ctx);
+    if (col === 'opens') {
+      if (editing) return <CellSelect value={v.openTabId} onChange={(openTabId) => set({ openTabId })} options={tabOptions} label="Opens tab" />;
+      const target = cardTabTarget(config, card);
+      return target ? <span className="flex flex-wrap items-center gap-1"><span className="text-foreground">{target.name}</span><Tag>{target.overview ? 'Overview' : 'Tab'}</Tag></span> : <Muted>—</Muted>;
+    }
     if (col === 'description') {
       if (editing) return <CellArea value={v.description} onChange={(description) => set({ description })} autoFocus={focus} maxWords={HEADER_DESCRIPTION_MAX_WORDS} placeholder="What this card shows — the ⓘ beside its name on the dashboard" />;
       return card.description ? <p className="whitespace-pre-line break-words text-[12px] text-foreground">{card.description}</p> : <Muted>—</Muted>;
@@ -117,6 +130,7 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
 
   const fieldsOf = (v, card = {}) => ({
     name: String(v.name || '').trim(),
+    openTabId: v.openTabId || '',
     mainValue: { ...(card.mainValue || {}), type: v.mainType, formula: String(v.main || '').trim(), format: v.mainFormat },
     subValue: { ...(card.subValue || {}), type: v.subType, formula: String(v.sub || '').trim(), format: v.subFormat },
     description: capWords(String(v.description || '').trim()),
@@ -159,6 +173,7 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
       name: c.name || '',
       main: c.mainValue?.formula || '',
       sub: c.subValue?.formula || '',
+      opens: cardTabTarget(config, c)?.name || '',
       description: c.description || '',
       details: `Main ${valueText(c.mainValue)} · Sub ${valueText(c.subValue)}`,
     },

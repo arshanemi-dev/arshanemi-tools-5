@@ -3,6 +3,8 @@
 import KpiCard from './KpiCard';
 import { HL_BOX, isHighlighted, usePreviewHighlight } from './previewHighlight';
 import { MAX_CARDS_PER_ROW } from '@/data/templateSchema';
+import { cardTabTarget } from '@/lib/profitLoss/titleCardLinks';
+import { useTitleCardLink } from './titleCardLink';
 
 // A card's main and sub value formulas, for its ⓘ (a number / text value isn't one).
 const valueFormula = (v) => (v?.type === 'formula' || !v?.type ? String(v?.formula || '').trim().replace(/^=s*/, '') : '');
@@ -34,6 +36,9 @@ const MIN_SLOTS = 4;
 // per row the cards wrap, each bounded between a min and a max width.
 export default function KpiCardRow({ cards = [], values = {}, editMode = false, arrange, columns = null }) {
   const hl = usePreviewHighlight();
+  // A card that opens a tab (Template Settings › Title Card › Opens Tab) —
+  // on the dashboard only, never while arranging.
+  const link = useTitleCardLink();
   if (!cards.length) return null;
   const perRow = Math.min(MAX_CARDS_PER_ROW, Math.round(Number(columns)));
   const slots = perRow >= 1 ? Math.min(perRow, Math.max(cards.length, MIN_SLOTS)) : 0;
@@ -43,6 +48,7 @@ export default function KpiCardRow({ cards = [], values = {}, editMode = false, 
       {cards.map((card) => {
         const v = values[card.id] || {};
         const on = isHighlighted(hl, 'titleCard', card.id);
+        const target = link && !editMode ? cardTabTarget(link.config, card) : null;
         return (
           <div key={card.id} data-preview-hl={on || undefined} className={`${slots ? 'min-w-0' : 'min-w-[180px] max-w-[260px] flex-1'} rounded-2xl ${on ? HL_BOX : ''}`}>
             <KpiCard
@@ -62,6 +68,8 @@ export default function KpiCardRow({ cards = [], values = {}, editMode = false, 
               hiddenIds={arrange?.hiddenIds}
               onSwapWith={(targetId) => arrange?.swapWith(card.id, targetId)}
               onHide={() => arrange?.hide(card.id)}
+              opens={target?.name || ''}
+              onOpen={target ? () => link.onOpen(card, v) : null}
             />
           </div>
         );

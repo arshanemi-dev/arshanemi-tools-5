@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowUpRight } from 'lucide-react';
 import ArrangeControl from './ArrangeControl';
 import HeaderInfoTip from './HeaderInfoTip';
 import { isHexColor } from '@/data/templateSchema';
@@ -18,13 +19,28 @@ import { isHexColor } from '@/data/templateSchema';
 export default function KpiCard({
   name, description = '', formulas = [], mainDisplay, mainRaw, subDisplay, format = 'money', signed = false, textColor, bgColor,
   editMode = false, currentId, items, hiddenIds, onSwapWith, onHide,
+  // `onOpen`: the card opens the tab named `opens` (titleCardLinks.js) —
+  // the whole card is a button then, with a small arrow by the name.
+  opens = '', onOpen = null,
 }) {
   const neg = signed && Number(mainRaw) < 0;
   const prefix = format === 'money' ? '₹' : '';
   const ownText = isHexColor(textColor);
   const colors = { color: ownText ? textColor : undefined, backgroundColor: isHexColor(bgColor) ? bgColor : undefined };
+  const openProps = onOpen ? {
+    role: 'button',
+    tabIndex: 0,
+    title: `Open ${opens}`,
+    // The ⓘ (and any other button inside) keeps its own click.
+    onClick: (e) => { if (!e.target.closest?.('button, a')) onOpen(); },
+    onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } },
+  } : {};
   return (
-    <div className="relative flex h-full flex-col justify-between rounded-2xl border border-divider bg-background p-2 text-left" style={colors}>
+    <div
+      {...openProps}
+      className={`relative flex h-full flex-col justify-between rounded-2xl border border-divider bg-background p-2 text-left ${onOpen ? 'cursor-pointer transition-shadow hover:shadow-md hover:ring-2 hover:ring-action/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action' : ''}`}
+      style={colors}
+    >
       {editMode && (
         <ArrangeControl
           currentId={currentId}
@@ -39,6 +55,7 @@ export default function KpiCard({
         <span className={`inline-flex min-w-0 items-center gap-0.5 text-sm ${ownText ? 'opacity-80' : 'text-muted'}`}>
           {name}
           {(String(description || '').trim() || formulas.some((f) => String(f.text || '').trim())) && <HeaderInfoTip label={name} text={description} formulas={formulas} onDark={false} />}
+          {onOpen && <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 opacity-70" />}
         </span>
         {subDisplay != null&& subDisplay != 0&& subDisplay !== '' && (
           <span className={`text-sm font-medium ${ownText ? 'opacity-70' : 'text-subtle'}`}>{subDisplay}</span>
