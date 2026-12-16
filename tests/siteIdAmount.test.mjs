@@ -111,21 +111,20 @@ test('Apply: three Our Headers for Flipkart only, mapped sheet by sheet, and the
   assert.equal(maps.filter((m) => m.headerId === RESERVED_HEADER_IDS.transactionId).length, 7);
   // An Order item ID is never a Site Id (Site Type names it: Orders-Order item ID).
   assert.ok(!maps.some((m) => m.headerId === subId.id && /^order (item )?id$/i.test(m.sheetHeader)));
-  // The tab: Transaction-Id → Site Id, then Order-Id, Site Type and Site Amount — nothing else.
+  // The tab: Transaction-Id (its one level), then Site Id, Site Type and Site Amount — nothing else.
   const tabs = next.overviewTabs.filter((t) => t.name === SITE_TAB);
   assert.equal(tabs.length, 1);
-  assert.deepEqual(tabs[0].hierarchyHeaderIds, [RESERVED_HEADER_IDS.transactionId, by(SITE_ID).id]);
-  assert.deepEqual(tabs[0].headerIds, [RESERVED_HEADER_IDS.orderId, by(SITE_TYPE).id, by(SITE_AMOUNT).id]);
+  assert.deepEqual(tabs[0].hierarchyHeaderIds, [RESERVED_HEADER_IDS.transactionId]);
+  assert.deepEqual(tabs[0].headerIds, [by(SITE_ID).id, by(SITE_TYPE).id, by(SITE_AMOUNT).id]);
   assert.equal(tabs[0].totals[by(SITE_AMOUNT).id].mode, 'sum');
   assert.equal(siteIdAmountPlan(next), null);
 
-  // A Site Settlement tab made before Order-Id was in it gets Order-Id first.
-  const old = { ...next, overviewTabs: next.overviewTabs.map((t) => (t.name === SITE_TAB ? { ...t, headerIds: [by(SITE_TYPE).id, by(SITE_AMOUNT).id] } : t)) };
-  const fix = siteIdAmountPlan(old);
-  assert.equal(fix.tabNeedsOrderId, true);
-  const fixed = withSiteIdAmount(old, fix);
-  assert.deepEqual(fixed.overviewTabs.find((t) => t.name === SITE_TAB).headerIds, [RESERVED_HEADER_IDS.orderId, by(SITE_TYPE).id, by(SITE_AMOUNT).id]);
-  assert.equal(siteIdAmountPlan(fixed), null);
+  // A Site Settlement tab the admin laid out again is theirs: with Order-Id
+  // or without it, Apply has nothing to change there.
+  for (const headerIds of [[by(SITE_ID).id, by(SITE_TYPE).id, by(SITE_AMOUNT).id], [RESERVED_HEADER_IDS.orderId, by(SITE_ID).id, by(SITE_AMOUNT).id], [by(SITE_AMOUNT).id]]) {
+    const laidOut = { ...next, overviewTabs: next.overviewTabs.map((t) => (t.name === SITE_TAB ? { ...t, headerIds } : t)) };
+    assert.equal(siteIdAmountPlan(laidOut), null);
+  }
 
   // A sheet added later brings the offer back — for that sheet only.
   const more = structuredClone(next);

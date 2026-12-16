@@ -17,7 +17,7 @@ import { boxCost, boxHint, costCellKey, costFieldOf, fileRateOf, isRealSku, isTe
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributions } from '@/lib/profitLoss/contribution';
 import { withTotalRefs } from '@/lib/profitLoss/totalRefs';
-import { headCellStyle } from '@/lib/profitLoss/headerColors';
+import { cellTints, headCellStyle, totalTints } from '@/lib/profitLoss/headerColors';
 import { firstColumnSort, hierarchyComparator } from '@/lib/profitLoss/overviewTree';
 import { REVIEW_KEY, isReviewField } from '@/data/fixedHeaders';
 import { RESERVED_HEADER_IDS } from '@/data/templateSchema';
@@ -106,7 +106,7 @@ const identityValue = (r, k) => (k === ACCOUNT_KEY ? r.company : k === SKU_KEY ?
 const MORE_RE = /\s\+\d+ more$/;
 
 // One opened row's transactions, under it: indented, tinted, read-only.
-function ChildRows({ state, cols, selectable, colSpan }) {
+function ChildRows({ state, cols, selectable, colSpan, tints = {} }) {
   if (state.status !== 'done') {
     return (
       <tr data-child="true">
@@ -129,7 +129,7 @@ function ChildRows({ state, cols, selectable, colSpan }) {
             const neg = col.signed && Number(cell.raw) < 0;
             const tone = noTxnOrder(child, col.key) ? 'text-no-txn' : neg ? 'text-neg' : 'text-foreground';
             return (
-              <td key={col.key} className={`px-3 py-1.5 whitespace-nowrap ${tone} ${i === 0 ? 'border-l-4 border-l-link/50 pl-5' : ''}`}>
+              <td key={col.key} style={tints[col.key]} className={`px-3 py-1.5 whitespace-nowrap ${tone} ${i === 0 ? 'border-l-4 border-l-link/50 pl-5' : ''}`}>
                 <TableText>{cell.display ?? ''}</TableText>
               </td>
             );
@@ -177,6 +177,11 @@ export default function DetailsTable({
     costField: disableCostColumn ? null : costFieldOf(h),
     reviewField: review && isReviewField(h) ? h.fixedKey : null,
   }));
+  // A column whose header has a background colour of its own: its rows in
+  // that colour, lighter (headerColors.js cellTintStyle) — { [key]: style }.
+  const tints = useMemo(() => cellTints(headerColors, columns.map((h) => h.id)), [headerColors, columns]);
+  // …and its Total cell in that colour at twice that (totalTints).
+  const totalTint = useMemo(() => totalTints(headerColors, columns.map((h) => h.id)), [headerColors, columns]);
   // The row's own Review, which the Reason box opens on — read off the row
   // even when the Review column itself isn't shown.
   const reviewId = review ? (columns.find((h) => h.fixedKey === REVIEW_KEY)?.id ?? review.headerId ?? null) : null;
@@ -425,11 +430,11 @@ export default function DetailsTable({
                 {selectable && <td className={TOTAL_CELL} />}
                 {displayCols.map((col, i) => {
                   if (col.kind === 'cost') return <td key="__cost__" className={TOTAL_CELL} />;
-                  if (i === 0) return <td key={col.key} className={`${TOTAL_CELL} text-center uppercase tracking-wide`}>Total</td>;
+                  if (i === 0) return <td key={col.key} style={totalTint[col.key]} className={`${TOTAL_CELL} text-center uppercase tracking-wide`}>Total</td>;
                   const t = totals[col.key];
                   const neg = col.signed && Number(t?.raw) < 0;
                   return (
-                    <td key={col.key} className={`${TOTAL_VALUE} text-center tabular-nums ${neg ? 'text-[#b91c1c]' : 'text-black'}`}>
+                    <td key={col.key} style={totalTint[col.key]} className={`${TOTAL_VALUE} text-center tabular-nums ${neg ? 'text-[#b91c1c]' : 'text-black'}`}>
                       <TableText>{t?.display ?? ''}</TableText>
                     </td>
                   );
@@ -469,7 +474,7 @@ export default function DetailsTable({
                   const cell = r.cells[col.key] || {};
                   if (col.costField && isRealSku(r.sku ?? r.key)) {
                     return (
-                      <td key={col.key} className={`px-3 py-1.5 whitespace-nowrap ${isHighlighted(hl, 'header', col.id) ? HL_CELL : ''}`}>
+                      <td key={col.key} style={tints[col.key]} className={`px-3 py-1.5 whitespace-nowrap ${isHighlighted(hl, 'header', col.id) ? HL_CELL : ''}`}>
                         {costInput(r, col.costField, col.label, cell)}
                       </td>
                     );
@@ -477,7 +482,7 @@ export default function DetailsTable({
                   if (col.reviewField) {
                     const isYes = r.cells[reviewId]?.raw === 'Yes';
                     return (
-                      <td key={col.key} className="px-3 py-1.5 whitespace-nowrap">
+                      <td key={col.key} style={tints[col.key]} className="px-3 py-1.5 whitespace-nowrap">
                         {col.reviewField === REVIEW_KEY
                           ? <ReviewSelect value={cell.raw} label={`${col.label} for ${r.key}`} onChange={(v) => review.onChange(r.cells, { review: v })} />
                           : <ReasonInput key={`${r.key}:${isYes}`} value={cell.raw} enabled={isYes} label={`${col.label} for ${r.key}`} onCommit={(text) => review.onChange(r.cells, { reviewReason: text.trim() })} />}
@@ -489,6 +494,7 @@ export default function DetailsTable({
                   return (
                     <td
                       key={col.key}
+                      style={tints[col.key]}
                       className={`px-3 py-2.5 whitespace-nowrap ${isHighlighted(hl, 'header', col.id) ? HL_CELL : ''} ${
                         noTxnOrder(r, col.key)
                           ? 'font-normal text-no-txn'
@@ -507,7 +513,7 @@ export default function DetailsTable({
                 })}
               </tr>
               {opened.has(r.key) && (
-                <ChildRows state={opened.get(r.key)} cols={displayCols} selectable={selectable} colSpan={colSpan} />
+                <ChildRows state={opened.get(r.key)} cols={displayCols} selectable={selectable} colSpan={colSpan} tints={tints} />
               )}
               </Fragment>
             ))}

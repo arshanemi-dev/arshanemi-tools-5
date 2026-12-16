@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeHeader, makeOverviewTab, makeTab, RESERVED_HEADER_IDS, validateGlobalConfig } from '../data/templateSchema.js';
-import { HEAD_BG, HEAD_TEXT, headCellStyle, headColors, headerColorOf, headerItems, readableTextOn, sharedColor, withAllHeaderColors, withHeaderColor } from '../lib/profitLoss/headerColors.js';
+import { HEAD_BG, HEAD_TEXT, ROW_TINT, TOTAL_TINT, cellTintStyle, cellTints, headCellStyle, headColors, headerColorOf, headerItems, readableTextOn, sharedColor, totalTints, withAllHeaderColors, withHeaderColor } from '../lib/profitLoss/headerColors.js';
 import { withoutHeaders } from '../lib/profitLoss/headerUsage.js';
 import { TREE_COL } from '../lib/profitLoss/overviewTree.js';
 
@@ -30,6 +30,37 @@ test('its own colours — and text that reads on a background left without one',
   assert.deepEqual(headCellStyle({ h1: { textColor: '#ffeb3b' } }, 'h1'), { backgroundColor: HEAD_BG, color: '#ffeb3b' });
   // The preview lighting a column up keeps its own text colour.
   assert.equal('color' in headCellStyle({ h1: { bgColor: '#2e7d32' } }, 'h1', { keepText: true }), false);
+});
+
+test('the rows under a header with a background of its own: the same colour, lighter (ROW_TINT), always', () => {
+  const colors = { h1: { bgColor: '#2E7D32', textColor: '' }, h2: { bgColor: '', textColor: '#ffeb3b' }, h3: { bgColor: 'green' } };
+  // Laid over the cell's own background (a stripe, a selection, the pinned column's).
+  const green = `rgba(46, 125, 50, ${ROW_TINT})`;
+  assert.deepEqual(cellTintStyle(colors, 'h1'), { backgroundImage: `linear-gradient(${green}, ${green})` });
+  assert.ok(ROW_TINT > 0 && ROW_TINT < 1);
+  assert.equal(cellTintStyle(colors, 'h1', 0.2).backgroundImage, 'linear-gradient(rgba(46, 125, 50, 0.2), rgba(46, 125, 50, 0.2))');
+  // Only a text colour, a bad colour, none: the rows stay as they are.
+  assert.equal(cellTintStyle(colors, 'h2'), null);
+  assert.equal(cellTintStyle(colors, 'h3'), null);
+  assert.equal(cellTintStyle(null, 'h1'), null);
+  // Worked out once per table: only the columns that have one.
+  const tints = cellTints(colors, [TREE_COL, 'h1', 'h2', 'h3']);
+  assert.deepEqual(Object.keys(tints), ['h1']);
+  assert.equal(tints.h1.backgroundImage, cellTintStyle(colors, 'h1').backgroundImage);
+  const purple = `rgba(106, 27, 154, ${ROW_TINT})`;
+  assert.deepEqual(cellTints({ [TREE_COL]: { bgColor: '#6a1b9a' } }, [TREE_COL]), { [TREE_COL]: { backgroundImage: `linear-gradient(${purple}, ${purple})` } });
+});
+
+test('the Total cell under such a header: the same colour at twice the rows\' opacity, on white — the others stay green', () => {
+  assert.equal(TOTAL_TINT, Math.min(1, Math.round(ROW_TINT * 2 * 1000) / 1000));
+  const colors = { h1: { bgColor: '#2e7d32', textColor: '' }, h2: { bgColor: '', textColor: '#ffeb3b' }, [TREE_COL]: { bgColor: '#6a1b9a' } };
+  const totals = totalTints(colors, [TREE_COL, 'h1', 'h2', 'h3']);
+  // Only the coloured headers' Total cells; solid (white under the tint) — the Total row is pinned.
+  assert.deepEqual(Object.keys(totals).sort(), [TREE_COL, 'h1'].sort());
+  const green = `rgba(46, 125, 50, ${TOTAL_TINT})`;
+  assert.deepEqual(totals.h1, { backgroundColor: '#ffffff', backgroundImage: `linear-gradient(${green}, ${green})` });
+  assert.equal(totals[TREE_COL].backgroundColor, '#ffffff');
+  assert.deepEqual(totalTints(null, ['h1']), {});
 });
 
 test('one header, or every one at once — a header left with no colour is taken off', () => {

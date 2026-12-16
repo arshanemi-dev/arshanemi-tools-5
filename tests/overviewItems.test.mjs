@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTemplate } from '../lib/profitLoss/resolveTemplate.js';
+import { isOwnIdHeader, resolveTemplate } from '../lib/profitLoss/resolveTemplate.js';
 import { RESERVED_HEADER_IDS } from '../data/templateSchema.js';
 
 // SKU1 sold in 2 accounts × 4 sizes, 3 orders each → 24 sheet rows.
@@ -95,4 +95,105 @@ test('a row with no value at a level ("(No Order Id)") is hidden', () => {
 test('Order Id shown → split per order too (24 rows)', () => {
   const ov = resolveTemplate(config(['hdr_sku'], [RESERVED_HEADER_IDS.orderId]), { canonicalRows: rows }).overviews.ov;
   assert.equal(ov.tree.length, 24);
+});
+
+// ── a line's own id column (Site Id) ──────────────────────────────────────
+// Flipkart's Settled Transaction Report: payout NEFT1 = 3 order lines + 2 Ads
+// lines of campaign C1 + 1 Ads line of C2 + 1 Storage line (listing L1);
+// payout NEFT2 = 1 order line + 1 Ads line of C1. Order lines have no Site
+// Id (their Order-Id is their id), Ads / Storage lines no Order-Id.
+const S = {
+  txn: { id: RESERVED_HEADER_IDS.transactionId, name: 'Transaction-Id', type: 'text' },
+  order: { id: RESERVED_HEADER_IDS.orderId, name: 'Order-Id', type: 'text' },
+  siteId: { id: 'hdr_site_id', name: 'Site Id', type: 'text' },
+  siteType: { id: 'hdr_site_type', name: 'Site Type', type: 'text' },
+  amount: { id: 'hdr_site_amount', name: 'Site Amount', type: 'number', format: 'money' },
+};
+const siteLine = (rowId, txn, { order = '', site = '', type, amount }) => ({
+  rowId, company: 'Flipkart_A', sku: order ? 'SKU1' : '', platform: 'flipkart', orderDate: '2026-11-01',
+  orderId: order || `NONORDER:${rowId}`,
+  meta: { 'Transaction-Id': txn, 'Site Id': site, 'Site Type': type, 'Site Amount': amount },
+});
+const siteLines = [
+  siteLine('o1', 'NEFT1', { order: 'OI1', type: 'Orders-Order item ID', amount: 100 }),
+  siteLine('o2', 'NEFT1', { order: 'OI2', type: 'Orders-Order item ID', amount: 200 }),
+  siteLine('o3', 'NEFT1', { order: 'OI3', type: 'Orders-Order item ID', amount: 300 }),
+  siteLine('a1', 'NEFT1', { site: 'C1', type: 'Ads-Campaign ID', amount: -10 }),
+  siteLine('a2', 'NEFT1', { site: 'C1', type: 'Ads-Campaign ID', amount: -5 }),
+  siteLine('a3', 'NEFT1', { site: 'C2', type: 'Ads-Campaign ID', amount: -7 }),
+  siteLine('s1', 'NEFT1', { site: 'L1', type: 'Storage_Recall-Listing ID', amount: -3 }),
+  siteLine('o4', 'NEFT2', { order: 'OI4', type: 'Orders-Order item ID', amount: 400 }),
+  siteLine('a4', 'NEFT2', { site: 'C1', type: 'Ads-Campaign ID', amount: -20 }),
+];
+const siteConfig = (shown) => ({
+  headers: Object.values(S),
+  overviewTabs: [{ id: 'ov', name: 'Site Settlement', hierarchyHeaderIds: [S.txn.id], headerIds: shown }],
+});
+const siteRows = (ov) => ov.tree.map((n) => [n.value, n.cells.hdr_site_id.raw ?? '', n.rowCount]);
+
+test('Level Transaction-Id + a Site Id column → one row per Transaction-Id + Site Id (orders on one row), never "C1, C2" in a cell', () => {
+  const ov = resolveTemplate(siteConfig([S.siteId.id, S.siteType.id, S.amount.id]), { canonicalRows: siteLines }).overviews.ov;
+  const got = siteRows(ov).sort((a, b) => `${a[0]}|${a[1]}`.localeCompare(`${b[0]}|${b[1]}`));
+  assert.deepEqual(got, [
+    ['NEFT1', '', 3], ['NEFT1', 'C1', 2], ['NEFT1', 'C2', 1], ['NEFT1', 'L1', 1],
+    ['NEFT2', '', 1], ['NEFT2', 'C1', 1],
+  ]);
+  // Plain rows named by their Transaction-Id only (the Site Id has its own column), each with one Site Type.
+  assert.ok(ov.tree.every((n) => n.item && !n.children.length && ['NEFT1', 'NEFT2'].includes(n.value)));
+  assert.ok(ov.tree.every((n) => !String(n.cells.hdr_site_type.raw ?? '').includes(',')));
+  // Nothing lost: the rows still add up to every line.
+  assert.equal(ov.tree.reduce((s, n) => s + n.rowCount, 0), siteLines.length);
+  assert.equal(new Set(ov.tree.map((n) => n.key)).size, ov.tree.length);
+});
+
+test('Site Id column without Site Id values (only orders) → one row per Transaction-Id, as before', () => {
+  const orders = siteLines.filter((r) => r.rowId.startsWith('o'));
+  const ov = resolveTemplate(siteConfig([S.siteId.id, S.amount.id]), { canonicalRows: orders }).overviews.ov;
+  assert.deepEqual(siteRows(ov), [['NEFT1', '', 3], ['NEFT2', '', 1]]);
+  assert.ok(ov.tree.every((n) => !n.item));
+});
+
+test('Site Id + Order-Id columns → each order on a row of its own, each Site Id on its own', () => {
+  const ov = resolveTemplate(siteConfig([S.siteId.id, S.order.id, S.amount.id]), { canonicalRows: siteLines }).overviews.ov;
+  const neft1 = ov.tree.filter((n) => n.value === 'NEFT1');
+  // 3 orders + the Ads / Storage lines — a non-order line has its own made-up order id, so each is a row.
+  assert.equal(neft1.length, 7);
+  assert.ok(ov.tree.every((n) => n.rowCount === 1));
+});
+
+test('no Site Id column → the old way: one row per Transaction-Id', () => {
+  const ov = resolveTemplate(siteConfig([S.siteType.id, S.amount.id]), { canonicalRows: siteLines }).overviews.ov;
+  assert.deepEqual(ov.tree.map((n) => [n.value, n.rowCount]), [['NEFT1', 7], ['NEFT2', 2]]);
+});
+
+test('Site Id as a level → a dropdown per Transaction-Id (lines with no Site Id hidden, as any level blank)', () => {
+  const cfg = { headers: Object.values(S), overviewTabs: [{ id: 'ov', name: 'Ov', hierarchyHeaderIds: [S.txn.id, S.siteId.id], headerIds: [S.amount.id] }] };
+  const ov = resolveTemplate(cfg, { canonicalRows: siteLines }).overviews.ov;
+  assert.deepEqual(ov.tree.map((n) => [n.value, n.children.map((c) => c.value)]), [['NEFT1', ['C1', 'C2', 'L1']], ['NEFT2', ['C1']]]);
+});
+
+test('a marketplace copy of Order-Id shown on a SKU tab does not split it (one row per SKU stays)', () => {
+  const copy = { id: 'hdr_mo', name: 'Meesho_Order-Id', type: 'text', marketplaceLink: { marketplaceId: 'mp_m', headerId: RESERVED_HEADER_IDS.orderId } };
+  const cfg = { headers: [H.sku, H.size, H.order, copy], overviewTabs: [{ id: 'ov', name: 'Ov', hierarchyHeaderIds: ['hdr_sku'], headerIds: ['hdr_mo'] }] };
+  const withCopy = rows.map((r) => ({ ...r, meta: { ...r.meta, 'Meesho_Order-Id': r.orderId } }));
+  const ov = resolveTemplate(cfg, { canonicalRows: withCopy }).overviews.ov;
+  assert.equal(ov.tree.length, 2); // one per account, as without it
+});
+
+test('isOwnIdHeader: a Text header of the admin named "… Id"', () => {
+  const sku = { id: 'hdr_sku', name: 'SKU ID', type: 'alphanumeric', primitive: 'sku' };
+  const site = { id: 'hdr_site', name: 'Site Id', type: 'text' };
+  const all = [sku, site, H.order];
+  const yes = [site, { name: 'SiteId', type: 'text' }, { name: 'UPI ID', type: 'alphanumeric' }, { name: 'Flipkart_Site Id', type: 'text', marketplaceLink: { headerId: 'hdr_site' } }];
+  const no = [
+    sku, { name: 'Paid', type: 'text' }, { name: 'Status', type: 'text' }, { name: 'Site Id', type: 'number' },
+    { id: RESERVED_HEADER_IDS.orderId, name: 'Order-Id', type: 'text' }, { id: RESERVED_HEADER_IDS.transactionId, name: 'Transaction-Id', type: 'text' },
+    { name: 'Low Settlement Order-Id', type: 'text', fixedKey: 'lowSettlementOrderId' },
+    { name: 'Meesho_Order-Id', type: 'text', marketplaceLink: { headerId: RESERVED_HEADER_IDS.orderId } },
+    { name: 'Meesho_SKU ID', type: 'alphanumeric', marketplaceLink: { headerId: 'hdr_sku' } },
+    // A SKU header that isn't the built-in one (no primitive) — by its name.
+    { name: 'SKU ID', type: 'alphanumeric' }, { name: 'Flipkart_SKU ID', type: 'alphanumeric', marketplaceLink: { headerId: 'hdr_plain_sku' } },
+  ];
+  for (const h of yes) assert.equal(isOwnIdHeader(h, all), true, h.name);
+  for (const h of no) assert.equal(isOwnIdHeader(h, all), false, `${h.name} (${h.type})`);
 });

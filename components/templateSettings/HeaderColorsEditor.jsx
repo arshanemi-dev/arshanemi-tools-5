@@ -1,13 +1,23 @@
 'use client';
 
 import { RotateCcw } from 'lucide-react';
-import { HEAD_BG, headColors, headerColorOf, sharedColor, withAllHeaderColors, withHeaderColor } from '@/lib/profitLoss/headerColors';
+import { HEAD_BG, ROW_TINT, TOTAL_TINT, cellTintStyle, headColors, headerColorOf, sharedColor, totalTints, withAllHeaderColors, withHeaderColor } from '@/lib/profitLoss/headerColors';
 import { ColorPick } from './ColorField';
+
+// How light the rows' and the Total row's colour is, as the help text says
+// it ("10%", "20%").
+const TINT_PCT = Math.round(ROW_TINT * 100);
+const TOTAL_PCT = Math.round(TOTAL_TINT * 100);
+const Sample = ({ style, title, children }) => (
+  <span className="shrink-0 rounded-md border border-divider bg-background px-2 py-1 text-[11px] text-foreground" style={style} title={title}>{children}</span>
+);
 
 // A Tab's / Overview Tab's "Header colours" (lib/profitLoss/headerColors.js)
 // — one line per column the tab shows: its header as the dashboard shows it
-// (the chip), then its Background and Text colour. On top, "All headers"
-// gives every one of them the same colour at once. A colour left empty is
+// (the chip — and, with a background of its own, a sample of its rows and of
+// its Total cell: the same colour, lighter — ROW_TINT, TOTAL_TINT), then its
+// Background and Text colour. On top, "All headers" gives every one of them
+// the same colour at once. A colour left empty is
 // the theme's (white on the blue band); a background with no text colour
 // of its own gets white or black text, whichever reads on it.
 // `items` = [{ key, name, note }] (a header id — an Overview's hierarchy
@@ -16,8 +26,10 @@ import { ColorPick } from './ColorField';
 
 function HeadChip({ name, colors, itemKey, note }) {
   const { bg, text } = headColors(colors, itemKey);
+  const tint = cellTintStyle(colors, itemKey); // its rows (ROW_TINT) — only with a background of its own
+  const total = totalTints(colors, [itemKey])[itemKey]; // its Total cell (TOTAL_TINT)
   return (
-    <span className="flex w-48 shrink-0 items-center gap-1.5">
+    <span className="flex w-64 shrink-0 items-center gap-1.5">
       <span
         className="min-w-0 truncate rounded-md px-2.5 py-1 text-center text-[12px] font-medium"
         style={{ backgroundColor: bg, color: text }}
@@ -25,6 +37,8 @@ function HeadChip({ name, colors, itemKey, note }) {
       >
         {name}
       </span>
+      {tint && <Sample style={total} title={`Its Total cell on the dashboard: the same colour at ${TOTAL_PCT}%`}>total</Sample>}
+      {tint && <Sample style={tint} title={`Its rows on the dashboard: the same colour at ${TINT_PCT}%`}>rows</Sample>}
       {note && <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-subtle">{note}</span>}
     </span>
   );
@@ -47,7 +61,7 @@ export default function HeaderColorsEditor({ items = [], colors = null, onChange
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2 border-b border-divider pb-2">
-        <span className="w-48 shrink-0 text-[12.5px] font-semibold text-foreground">All headers</span>
+        <span className="w-64 shrink-0 text-[12.5px] font-semibold text-foreground">All headers</span>
         <Label>Background</Label>
         <ColorPick label="All headers background" value={allBg || ''} fallback={HEAD_BG} onChange={(bgColor) => onChange(withAllHeaderColors(current, keys, { bgColor }))} />
         <Label>Text</Label>
@@ -88,6 +102,7 @@ export default function HeaderColorsEditor({ items = [], colors = null, onChange
       })}
       <p className="pt-1 text-[11px] leading-relaxed text-subtle">
         Empty = the theme&rsquo;s colour (white on blue). With a background and no text colour, the text turns white or black — whichever is easier to read.
+        A header with a background colour always gets its rows in the same colour at {TINT_PCT}%, and its Total cell at {TOTAL_PCT}% (the other Total cells stay green).
         Press Save New Version to keep the colours, then make that version Live; change them here any time.
       </p>
     </div>

@@ -41,7 +41,7 @@ export default function SiteIdAmountBanner({ draft }) {
     if (!check.ok) { addToast(`Not applied — ${check.errors[0]}`, 'error'); return; }
     draft.setConfig(result);
     const gone = plan.remove.reduce((n, r) => n + r.family.length, 0);
-    addToast(`Site headers mapped on ${plan.sheets.length} ${mp} sheets${gone ? `, ${gone} old id headers removed` : ''}${plan.tab ? (plan.tabNeedsOrderId ? `, Order-Id added to “${SITE_TAB}”` : '') : `, “${SITE_TAB}” tab added`} — not saved yet: press Save New Version to keep it`);
+    addToast(`Site headers mapped on ${plan.sheets.length} ${mp} sheets${gone ? `, ${gone} old id headers removed` : ''}${plan.tab ? '' : `, “${SITE_TAB}” tab added`} — not saved yet: press Save New Version to keep it`);
   };
 
   return (
@@ -92,7 +92,7 @@ export default function SiteIdAmountBanner({ draft }) {
         ))}
         {!plan.tab && (
           <p>
-            New Overview Tab <span className="font-medium">{SITE_TAB}</span> with only: Transaction-Id → {SITE_ID} (its levels), Order-Id, {SITE_TYPE}, {SITE_AMOUNT} (added up). Orders have no {SITE_ID}, so they don&rsquo;t show there.
+            New Overview Tab <span className="font-medium">{SITE_TAB}</span> with only: Transaction-Id (its level), {SITE_ID}, {SITE_TYPE}, {SITE_AMOUNT} (added up) — one row per Transaction-Id + {SITE_ID}; a payout&rsquo;s orders (no {SITE_ID}) on one row.
           </p>
         )}
         {!plan.card && (
@@ -101,7 +101,6 @@ export default function SiteIdAmountBanner({ draft }) {
           </p>
         )}
         {plan.cardNeedsLink && <p>The <span className="font-medium">{NEFT_CARD}</span> card will open <span className="font-medium">{SITE_TAB}</span> when clicked.</p>}
-        {plan.tabNeedsOrderId && <p>Order-Id is added to the <span className="font-medium">{SITE_TAB}</span> tab as its first column.</p>}
         <p className="text-muted">No formula uses the Site headers, so the P&amp;L doesn&rsquo;t change. Apply puts it in the editor only: press Save New Version to keep it, then switch it Live on the Version Page.</p>
         {plan.problem && <p className="font-medium text-neg">Can&rsquo;t be done yet: {plan.problem}</p>}
       </div>

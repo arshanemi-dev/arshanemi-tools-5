@@ -20,7 +20,7 @@ import { SIZE_KEY } from '@/lib/profitLoss/rowIdentity';
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributionsTree } from '@/lib/profitLoss/contribution';
 import { withTotalRefsTree } from '@/lib/profitLoss/totalRefs';
-import { headCellStyle } from '@/lib/profitLoss/headerColors';
+import { cellTints, headCellStyle, totalTints } from '@/lib/profitLoss/headerColors';
 import { ACCOUNT_NAME_KEY, REVIEW_KEY, isReviewField } from '@/data/fixedHeaders';
 import { RESERVED_HEADER_IDS } from '@/data/templateSchema';
 
@@ -172,6 +172,11 @@ export default function OverviewTreeTable({
   const skuLevels = new Set(levels.map((h, i) => (isSkuHeader(h, headers || []) ? i : -1)).filter((i) => i >= 0));
   const treeCol = { key: TREE_COL, id: TREE_COL, label: levels.map((h) => h.name).join(' › ') || 'Hierarchy', type: 'text' };
   const cols = columns.map((h) => ({ id: h.id, key: h.id, label: h.name, description: h.description || '', formula: h.infoFormula || '', formulaFrom: h.infoFormulaFrom || '', type: h.format === 'text' ? 'text' : 'num', numeric: isNumberHeader(h), signed: !!h.signed, costField: costFieldOf(h), reviewField: review && isReviewField(h) ? h.fixedKey : null }));
+  // A column whose header has a background colour of its own — the
+  // hierarchy one too — its rows in that colour, lighter (headerColors.js).
+  const tints = useMemo(() => cellTints(headerColors, [TREE_COL, ...columns.map((h) => h.id)]), [headerColors, columns]);
+  // …and its Total cell in that colour at twice that (totalTints).
+  const totalTint = useMemo(() => totalTints(headerColors, [TREE_COL, ...columns.map((h) => h.id)]), [headerColors, columns]);
   // The node's own Review, which its Reason box opens on.
   const reviewId = columns.find((h) => h.fixedKey === REVIEW_KEY)?.id ?? null;
   // The standalone Cost column (a SKU's COGS) steps aside when the COGS
@@ -316,13 +321,13 @@ export default function OverviewTreeTable({
             {view.length > 0 && (
               <tr>
                 {selectable && <td className={TOTAL_CELL} />}
-                <td className={`${TOTAL_CELL} sticky left-0 z-20 text-left uppercase tracking-wide`}>Total</td>
+                <td style={totalTint[TREE_COL]} className={`${TOTAL_CELL} sticky left-0 z-20 text-left uppercase tracking-wide`}>Total</td>
                 {showCost && <td className={TOTAL_CELL} />}
                 {cols.map((c) => {
                   const t = totals[c.key];
                   const neg = c.signed && Number(t?.raw) < 0;
                   return (
-                    <td key={c.key} className={`${TOTAL_VALUE} text-center tabular-nums ${neg ? 'text-[#b91c1c]' : 'text-black'}`}>
+                    <td key={c.key} style={totalTint[c.key]} className={`${TOTAL_VALUE} text-center tabular-nums ${neg ? 'text-[#b91c1c]' : 'text-black'}`}>
                       <TableText>{t?.display ?? ''}</TableText>
                     </td>
                   );
@@ -390,7 +395,7 @@ export default function OverviewTreeTable({
                       />
                     </td>
                   )}
-                  <td className="sticky left-0 z-[1] bg-inherit p-0">
+                  <td style={tints[TREE_COL]} className="sticky left-0 z-[1] bg-inherit p-0">
                     <div
                       className={`flex items-center gap-1 border-l-4 py-2 pl-1 pr-2 ${st.stripe}`}
                       style={{ marginLeft: n.depth * LEVEL_STEP_PX }}
@@ -436,7 +441,7 @@ export default function OverviewTreeTable({
                     const cell = n.cells[c.key] || {};
                     if (c.costField && canType) {
                       return (
-                        <td key={c.key} className={`px-3 py-1.5 whitespace-nowrap ${isHighlighted(hl, 'header', c.id) ? HL_CELL : ''}`}>
+                        <td key={c.key} style={tints[c.key]} className={`px-3 py-1.5 whitespace-nowrap ${isHighlighted(hl, 'header', c.id) ? HL_CELL : ''}`}>
                           {costInput(target, c.costField, c.label, cell)}
                         </td>
                       );
@@ -447,7 +452,7 @@ export default function OverviewTreeTable({
                       const isYes = n.cells[reviewId]?.raw === 'Yes';
                       const what = `${c.label} for ${n.value} (${n.txns.length} order${n.txns.length === 1 ? '' : 's'})`;
                       return (
-                        <td key={c.key} className="px-3 py-1.5 whitespace-nowrap">
+                        <td key={c.key} style={tints[c.key]} className="px-3 py-1.5 whitespace-nowrap">
                           {c.reviewField === REVIEW_KEY
                             ? <ReviewSelect value={cell.raw} label={what} onChange={(v) => review.onChangeMany(n.txns, { review: v })} />
                             : <ReasonInput key={`${n.key}:${isYes}`} value={cell.raw} enabled={isYes} label={what} onCommit={(text) => review.onChangeMany(n.txns, { reviewReason: text.trim() })} />}
@@ -459,7 +464,7 @@ export default function OverviewTreeTable({
                     const noTxn = n.noTxn && c.key === RESERVED_HEADER_IDS.orderId;
                     const tone = noTxn ? 'font-normal text-no-txn' : `${hasKids ? 'font-semibold' : ''} ${neg ? 'text-neg' : 'text-foreground'}`;
                     return (
-                      <td key={c.key} className={`px-3 py-2 whitespace-nowrap tabular-nums ${tone} ${isHighlighted(hl, 'header', c.id) ? HL_CELL : ''}`}>
+                      <td key={c.key} style={tints[c.key]} className={`px-3 py-2 whitespace-nowrap tabular-nums ${tone} ${isHighlighted(hl, 'header', c.id) ? HL_CELL : ''}`}>
                         {/* A cost of one order (resolveTemplate perOrderCells): per order on a
                             row of its own, its orders' total on a row that opens into them. */}
                         <TableText>{hasKids && cell.totalDisplay !== undefined ? cell.totalDisplay : (cell.display ?? '')}</TableText>
