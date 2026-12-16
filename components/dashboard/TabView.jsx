@@ -168,6 +168,7 @@ export default function TabView({ config, tab, resolved, myColumns, onMyColumnsC
             fillHeight={fillHeight}
             headers={config.headers}
             totalRules={tab?.totals || null}
+            headerColors={tab?.headerColors || null}
             loadChildren={loadChildren}
           />
         </>

@@ -7,6 +7,7 @@ import { AGGREGATE_BUILTIN_NAMES, HEADER_DESCRIPTION_MAX_CHARS, HEADER_DESCRIPTI
 import { fixedHeaderHint, fixedHeaderType } from '@/data/fixedHeaders';
 import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { finalHeaderName, linkOf, splitMarketplacePrefix } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { SHEET_LABELS, sheetLabelOf, withSheetLabel } from '@/lib/profitLoss/sheetLabel';
 import TypeToggle from './TypeToggle';
 import CombineToggle from './CombineToggle';
 import FormulaEditor from './FormulaEditor';
@@ -210,25 +211,18 @@ export default function HeaderEditModal({ open, header = null, headers = [], usa
           Show in table
         </label>
         {(form.type === 'text' || form.type === 'alphanumeric') && (
-          <label className="flex items-center gap-1.5 text-xs text-muted" title="Each value gets the name of the sheet it was read from in front: Ads-SPWT…, Storage_Recall-LST…">
-            <input
-              type="checkbox"
-              checked={!!form.sheetPrefix}
-              onChange={(e) => set({ sheetPrefix: e.target.checked })}
-              className="accent-[var(--color-action)]"
-            />
-            Put the sheet name in front ([sheet]-[value])
-          </label>
-        )}
-        {(form.type === 'text' || form.type === 'alphanumeric') && (
-          <label className="flex items-center gap-1.5 text-xs text-muted" title="Shows the name of the sheet the line came from (Ads, Fines…) instead of the column's value">
-            <input
-              type="checkbox"
-              checked={!!form.sheetName}
-              onChange={(e) => set({ sheetName: e.target.checked })}
-              className="accent-[var(--color-action)]"
-            />
-            Show only the sheet name
+          <label
+            className="flex items-center gap-1.5 text-xs text-muted"
+            title="Show the sheet the value was read from: [sheet]-[value] = Ads-SPWT…, [sheet] only = Ads, [sheet]-[column name] = Ads-Campaign / Transaction ID"
+          >
+            Sheet name
+            <select
+              value={sheetLabelOf(form)}
+              onChange={(e) => setForm((f) => withSheetLabel(f, e.target.value))}
+              className="rounded-md border border-divider bg-background px-2 py-1 text-xs focus:outline-none"
+            >
+              {SHEET_LABELS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
           </label>
         )}
       </div>

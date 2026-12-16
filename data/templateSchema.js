@@ -377,6 +377,19 @@ export function validateGlobalConfig(config) {
       if (r?.mode === 'formula' && r.formula) unreadable(r.formula, `${what} Total rule of "${nameOfId.get(id) || id}"`);
     }
   }
+  // A tab's Header colours (lib/profitLoss/headerColors.js) — { [header id]:
+  // { bgColor, textColor } }, each '#rrggbb' or '', like a Title Card's. One
+  // of a header the tab no longer shows is harmless (and comes back with it).
+  function headerColorsValid(t, what) {
+    const colors = t.headerColors;
+    if (colors == null) return;
+    if (typeof colors !== 'object' || Array.isArray(colors)) { push(`${what} header colours must be an object`); return; }
+    for (const [id, c] of Object.entries(colors)) {
+      for (const [field, label] of Object.entries(TITLE_CARD_COLORS)) {
+        if (c?.[field] && !isHexColor(c[field])) push(`${what} header colour of "${nameOfId.get(id) || id}": its ${label} must be a #rrggbb colour`);
+      }
+    }
+  }
   checkUniqueNames(tabs, 'tab', push);
   for (const t of tabs) {
     if (!t?.id) { push('every tab needs an id'); continue; }
@@ -384,6 +397,7 @@ export function validateGlobalConfig(config) {
     for (const id of t.graphIds || []) if (!graphIds.has(id)) push(`tab "${t.name || t.id}" references unknown graph`);
     for (const id of t.headerIds || []) if (!headerIds.has(id)) push(`tab "${t.name || t.id}" references unknown header`);
     totalRulesReadable(t, `tab "${t.name || t.id}"`);
+    headerColorsValid(t, `tab "${t.name || t.id}"`);
   }
 
   checkUniqueNames(overviewTabs, 'overview tab', push);
@@ -401,6 +415,7 @@ export function validateGlobalConfig(config) {
     for (const id of ov.titleCardIds || []) if (!cardIds.has(id)) push(`overview tab "${ov.name || ov.id}" references unknown title card`);
     for (const id of ov.graphIds || []) if (!graphIds.has(id)) push(`overview tab "${ov.name || ov.id}" references unknown graph`);
     totalRulesReadable(ov, `overview tab "${label}"`);
+    headerColorsValid(ov, `overview tab "${label}"`);
   }
 
   // Everything Template Settings edits is versioned: a version also carries

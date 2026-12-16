@@ -285,6 +285,7 @@ export default function OverviewTab({ config, tab, resolved, hiddenColumnIds = n
               fillHeight={fillHeight}
               headers={config.headers}
               totalRules={tab?.totals || null}
+              headerColors={tab?.headerColors || null}
               review={review}
             />
           </div>

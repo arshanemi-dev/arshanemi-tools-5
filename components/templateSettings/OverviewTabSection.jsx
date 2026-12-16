@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { MAX_CARDS_PER_ROW, makeOverviewTab } from '@/data/templateSchema';
-import { overviewLevelIds } from '@/lib/profitLoss/overviewTree';
+import { TREE_COL, overviewLevelIds } from '@/lib/profitLoss/overviewTree';
 import { headerPickerOptions } from '@/lib/profitLoss/headerUsage';
 import { DEFAULT_OVERVIEW_ICON } from '@/components/dashboard/tabIcons';
 import IconPicker from './IconPicker';
@@ -12,6 +12,8 @@ import HeaderPickerStrip from './HeaderPickerStrip';
 import SectionHead from './SectionHead';
 import Field from './Field';
 import TotalRulesEditor from './TotalRulesEditor';
+import HeaderColorsEditor from './HeaderColorsEditor';
+import { headerItems } from '@/lib/profitLoss/headerColors';
 import NameField from './NameField';
 
 // image 2 · Overview Tab — one or more "Header Wise Overview" pivots. Every
@@ -119,6 +121,20 @@ export default function OverviewTabSection({ draft, activeId: activeIdProp, onAc
               {levelIds.length > 0 && (
                 <Field label="Total row" hint="how each column's Total is worked out">
                   <TotalRulesEditor headers={config.headers || []} headerIds={active.headerIds || []} rules={active.totals} onChange={(totals) => patchItem('overviewTabs', active.id, { totals })} />
+                </Field>
+              )}
+
+              {levelIds.length > 0 && (
+                <Field label="Header colours" hint="each column's header on the dashboard">
+                  <HeaderColorsEditor
+                    items={[
+                      // The hierarchy column — its levels' names, as the dashboard heads it.
+                      { key: TREE_COL, name: headerItems(headers, levelIds).map((it) => it.name).join(' › '), note: 'hierarchy' },
+                      ...headerItems(headers, active.headerIds),
+                    ]}
+                    colors={active.headerColors}
+                    onChange={(headerColors) => patchItem('overviewTabs', active.id, { headerColors })}
+                  />
                 </Field>
               )}
             </>

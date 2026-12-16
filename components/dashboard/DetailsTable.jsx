@@ -17,6 +17,7 @@ import { boxCost, boxHint, costCellKey, costFieldOf, fileRateOf, isRealSku, isTe
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributions } from '@/lib/profitLoss/contribution';
 import { withTotalRefs } from '@/lib/profitLoss/totalRefs';
+import { headCellStyle } from '@/lib/profitLoss/headerColors';
 import { firstColumnSort, hierarchyComparator } from '@/lib/profitLoss/overviewTree';
 import { REVIEW_KEY, isReviewField } from '@/data/fixedHeaders';
 import { RESERVED_HEADER_IDS } from '@/data/templateSchema';
@@ -154,6 +155,9 @@ export default function DetailsTable({
   // The tab's own Total-row rules ({ [headerId]: { mode, formula } } —
   // tableTotals.js); none = Auto for every column.
   totalRules = null,
+  // The tab's own header colours ({ [headerId]: { bgColor, textColor } } —
+  // headerColors.js); none = every header on the blue band.
+  headerColors = null,
 }) {
   // "Contribution" columns: each row's (value * 100) / Total — contribution.js.
   // TOTAL([Header]) formulas get the real Total row values first — totalRefs.js.
@@ -395,7 +399,7 @@ export default function DetailsTable({
                 }
                 const hlCol = isHighlighted(hl, 'header', col.id);
                 return (
-                  <th key={col.key} data-preview-hl={hlCol || undefined} className={`group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlCol ? HL_HEAD : 'text-white'}`}>
+                  <th key={col.key} data-preview-hl={hlCol || undefined} style={headCellStyle(headerColors, col.key, { keepText: hlCol }) || undefined} className={`group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlCol ? HL_HEAD : 'text-white'}`}>
                     <ColumnHeaderCell
                       col={col}
                       sort={sort}

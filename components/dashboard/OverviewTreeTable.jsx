@@ -20,6 +20,7 @@ import { SIZE_KEY } from '@/lib/profitLoss/rowIdentity';
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
 import { withContributionsTree } from '@/lib/profitLoss/contribution';
 import { withTotalRefsTree } from '@/lib/profitLoss/totalRefs';
+import { headCellStyle } from '@/lib/profitLoss/headerColors';
 import { ACCOUNT_NAME_KEY, REVIEW_KEY, isReviewField } from '@/data/fixedHeaders';
 import { RESERVED_HEADER_IDS } from '@/data/templateSchema';
 
@@ -64,6 +65,9 @@ export default function OverviewTreeTable({
   headers = null,
   // The Overview tab's own Total-row rules (tableTotals.js).
   totalRules = null,
+  // The Overview tab's own header colours (headerColors.js) — its hierarchy
+  // column's under TREE_COL.
+  headerColors = null,
   // { onChangeMany(txns, patch) } makes the Review / Reason columns a Yes /
   // No pick and a reason box on every node that lists its orders (`txns`).
   review = null,
@@ -244,7 +248,7 @@ export default function OverviewTreeTable({
   }, [view]);
 
   const headCell = (col, extra = '') => (
-    <th key={col.key} data-preview-hl={hlHead(col) || undefined} className={`group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlHead(col) ? HL_HEAD : 'text-white'} ${extra}`}>
+    <th key={col.key} data-preview-hl={hlHead(col) || undefined} style={headCellStyle(headerColors, col.key, { keepText: hlHead(col) }) || undefined} className={`group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlHead(col) ? HL_HEAD : 'text-white'} ${extra}`}>
       
       <ColumnHeaderCell
         col={col}

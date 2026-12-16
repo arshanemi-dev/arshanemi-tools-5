@@ -4,10 +4,12 @@ import { makeHeader, RESERVED_HEADER_IDS, validateGlobalConfig } from '../data/t
 import { NEFT_CARD, SITE_AMOUNT, SITE_ID, SITE_TAB, SITE_TYPE, siteColumns, siteIdAmountPlan, withSiteIdAmount } from '../lib/profitLoss/siteIdAmount.js';
 import { linkOf, withMarketplaceHeaderLinks } from '../lib/profitLoss/marketplaceHeaderLinks.js';
 import { readHeaderFromRow } from '../lib/profitLoss/resolveTemplate.js';
+import { sheetLabelOf } from '../lib/profitLoss/sheetLabel.js';
 import { cardTabTarget, linkableTabs } from '../lib/profitLoss/titleCardLinks.js';
 
-// Flipkart's Settled Transaction Report: one Site Id ([sheet]-[its id]) and
-// one Site Amount (its Settlement Value) mapped on every sheet.
+// Flipkart's Settled Transaction Report: one Site Id (the line's own id), one
+// Site Type ([sheet]-[its id column]) and one Site Amount (its Settlement
+// Value) mapped on every sheet.
 
 const SLOT = 'slot_settled';
 const sheet = (name, headers, include = true) => ({ name, headers, include });
@@ -56,14 +58,20 @@ test('each sheet gets its own id column and its money column', () => {
 test('the plan: every money sheet but GST_Details — Orders with no Site Id; the Order report has no money', () => {
   const plan = siteIdAmountPlan(config());
   assert.equal(plan.problem, '');
-  assert.deepEqual(plan.sheets.map((s) => [s.sheet, s.idColumn]), [
-    ['Orders', null],
-    ['Ads', 'Campaign / Transaction ID'],
-    ['Storage_Recall', 'Listing ID'],
-    ['Value Added Services', 'Service Order ID'],
-    ['TDS', 'ID'],
-    ['MP Fee Rebate', null],
+  // Site Type's column: the sheet's id — an order line's, its Order item ID.
+  assert.deepEqual(plan.sheets.map((s) => [s.sheet, s.idColumn, s.typeColumn]), [
+    ['Orders', null, 'Order item ID'],
+    ['Ads', 'Campaign / Transaction ID', 'Campaign / Transaction ID'],
+    ['Storage_Recall', 'Listing ID', 'Listing ID'],
+    ['Value Added Services', 'Service Order ID', 'Service Order ID'],
+    ['TDS', 'ID', 'ID'],
+    ['MP Fee Rebate', null, 'Order item ID'],
   ]);
+  assert.deepEqual(plan.relabel, []);
+  // An order line's: the column Order-Id is mapped to on that sheet.
+  const c = config();
+  c.marketplaces[1].fileSlots[1].mappings.push({ sheet: 'MP Fee Rebate', headerId: RESERVED_HEADER_IDS.orderId, sheetHeader: 'Order ID' });
+  assert.equal(siteIdAmountPlan(c).sheets.find((s) => s.sheet === 'MP Fee Rebate').typeColumn, 'Order ID');
   assert.deepEqual(plan.skipped.map((s) => s.sheet), ['GST_Details']);
   // Transaction-Id ← every sheet's NEFT ID (GST_Details' "Neft Id" too).
   assert.deepEqual(plan.txn.map((t) => `${t.sheet}:${t.column}`), [
@@ -79,23 +87,30 @@ test('Apply: three Our Headers for Flipkart only, mapped sheet by sheet, and the
   assert.equal(by(SITE_ID).type, 'text');
   assert.equal(by(SITE_AMOUNT).type, 'number');
   assert.equal(by(SITE_TYPE).type, 'text');
-  assert.equal(by('Flipkart_Site Type').sheetName, true);
   assert.deepEqual(by(SITE_ID).marketplaceSkip, ['mp_ms']);
   const subId = by('Flipkart_Site Id');
+  const subType = by('Flipkart_Site Type');
   const subAmount = by('Flipkart_Site Amount');
-  assert.equal(subId.sheetPrefix, true);
+  // Site Id: the id as it is; Site Type: [sheet]-[its id column].
+  assert.equal(sheetLabelOf(subId), '');
+  assert.equal(subType.sheetLabel, 'column');
+  assert.equal(sheetLabelOf(subAmount), '');
   assert.equal(linkOf(subAmount).headerId, by(SITE_AMOUNT).id);
   assert.ok(!next.headers.some((h) => h.name === 'Meesho_Site Id'));
 
   const maps = next.marketplaces.find((m) => m.id === 'mp_fk').fileSlots.find((s) => s.id === SLOT).mappings;
-  assert.deepEqual(maps.filter((m) => m.headerId === subId.id).map((m) => `${m.sheet}:${m.sheetHeader}`), [
+  const mapsOf = (h) => maps.filter((m) => m.headerId === h.id).map((m) => `${m.sheet}:${m.sheetHeader}`);
+  assert.deepEqual(mapsOf(subId), [
     'Ads:Campaign / Transaction ID', 'Storage_Recall:Listing ID', 'Value Added Services:Service Order ID', 'TDS:ID',
   ]);
+  assert.deepEqual(mapsOf(subType), [
+    'Orders:Order item ID', 'Ads:Campaign / Transaction ID', 'Storage_Recall:Listing ID', 'Value Added Services:Service Order ID', 'TDS:ID', 'MP Fee Rebate:Order item ID',
+  ]);
   assert.equal(maps.filter((m) => m.headerId === subAmount.id).length, 6);
-  assert.equal(maps.filter((m) => m.headerId === by('Flipkart_Site Type').id).length, 6);
   assert.ok(maps.some((m) => m.headerId === subAmount.id && m.sheet === 'Orders' && m.sheetHeader.startsWith('Bank Settlement Value')));
   assert.equal(maps.filter((m) => m.headerId === RESERVED_HEADER_IDS.transactionId).length, 7);
-  assert.ok(!maps.some((m) => /^order (item )?id$/i.test(m.sheetHeader)));
+  // An Order item ID is never a Site Id (Site Type names it: Orders-Order item ID).
+  assert.ok(!maps.some((m) => m.headerId === subId.id && /^order (item )?id$/i.test(m.sheetHeader)));
   // The tab: Transaction-Id → Site Id, then Order-Id, Site Type and Site Amount — nothing else.
   const tabs = next.overviewTabs.filter((t) => t.name === SITE_TAB);
   assert.equal(tabs.length, 1);
@@ -123,20 +138,68 @@ test('Apply: three Our Headers for Flipkart only, mapped sheet by sheet, and the
   assert.equal(siteIdAmountPlan(again), null);
 });
 
-test('a sheetPrefix header shows the sheet its value came from in front', () => {
+test('a header shows the sheet its value came from as its Sheet name setting says', () => {
   const src = (s, column) => ({ src: `${SLOT}::${s}`, column, slot: SLOT, sheet: s });
   const header = {
-    ...makeHeader({ name: 'Flipkart_Site Id', type: 'text' }),
-    sheetPrefix: true,
+    ...makeHeader({ name: 'Flipkart_Site Type', type: 'text' }),
     mappedFrom: { sources: [src('Orders', 'Order item ID'), src('Ads', 'Campaign / Transaction ID')], exact: true },
   };
   const ads = { orderId: 'NONORDER:x', src: `${SLOT}::Ads`, meta: { 'Campaign / Transaction ID': 'SPWT26', 'NEFT ID': 'N1' } };
   const order = { orderId: '338', src: `${SLOT}::Orders`, meta: { 'Order item ID': '338' } };
-  assert.equal(readHeaderFromRow(header, ads), 'Ads-SPWT26');
-  assert.equal(readHeaderFromRow(header, order), 'Orders-338');
-  assert.equal(readHeaderFromRow({ ...header, sheetPrefix: false }, ads), 'SPWT26');
-  // sheetName (Site Type): just the sheet's name.
-  assert.equal(readHeaderFromRow({ ...header, sheetPrefix: false, sheetName: true }, ads), 'Ads');
+  const as = (sheetLabel, row) => readHeaderFromRow({ ...header, sheetLabel }, row);
+  assert.equal(as('', ads), 'SPWT26');
+  assert.equal(as('prefix', ads), 'Ads-SPWT26');
+  assert.equal(as('name', ads), 'Ads');
+  // Site Type: the sheet and the column the id was read from.
+  assert.equal(as('column', ads), 'Ads-Campaign / Transaction ID');
+  assert.equal(as('column', order), 'Orders-Order item ID');
+  // A line with nothing in the mapped column shows nothing.
+  assert.equal(as('column', { ...ads, meta: { 'NEFT ID': 'N1' } }), undefined);
+  // Saved before `sheetLabel`: sheetPrefix / sheetName still read — a chosen label wins.
+  assert.equal(readHeaderFromRow({ ...header, sheetPrefix: true }, order), 'Orders-338');
+  assert.equal(readHeaderFromRow({ ...header, sheetName: true }, ads), 'Ads');
+  assert.equal(readHeaderFromRow({ ...header, sheetPrefix: true, sheetLabel: '' }, ads), 'SPWT26');
+});
+
+test('an earlier Apply — Site Id with the sheet in front, Site Type the sheet from its money column — is put right; a label the admin chose is kept', () => {
+  const next = withSiteIdAmount(config());
+  const slotOf = (cfg) => cfg.marketplaces[1].fileSlots[1];
+  const idOf = (cfg, name) => cfg.headers.find((h) => h.name === name).id;
+  // The state before: as the first Apply left it.
+  const old = structuredClone(next);
+  const typeId = idOf(old, 'Flipkart_Site Type');
+  old.headers = old.headers.map((h) => {
+    const bare = { ...h };
+    delete bare.sheetLabel;
+    if (h.name === 'Flipkart_Site Id') return { ...bare, sheetPrefix: true };
+    if (h.name === 'Flipkart_Site Type') return { ...bare, sheetName: true };
+    if (h.name === SITE_ID) return { ...h, description: 'The id of the line in its own sheet, with the sheet name in front — Ads-<Campaign ID>, Storage_Recall-<Listing ID>, a Services sheet-<Service Order ID>…' };
+    if (h.name === SITE_TYPE) return { ...h, description: 'my own words' };
+    return h;
+  });
+  const amountOf = new Map(slotOf(old).mappings.filter((m) => m.headerId === idOf(old, 'Flipkart_Site Amount')).map((m) => [m.sheet, m.sheetHeader]));
+  slotOf(old).mappings = slotOf(old).mappings.map((m) => (m.headerId === typeId ? { ...m, sheetHeader: amountOf.get(m.sheet) } : m));
+
+  const plan = siteIdAmountPlan(old);
+  assert.deepEqual(plan.relabel.map((r) => [r.name, r.from, r.to]), [[SITE_ID, 'prefix', ''], [SITE_TYPE, 'name', 'column']]);
+  assert.equal(plan.unmap.length, 6); // Site Type off the money columns
+  assert.ok(plan.sheets.every((s) => s.new.type && !s.new.id && !s.new.amount));
+  const fixed = withSiteIdAmount(old, plan);
+  assert.equal(validateGlobalConfig(withMarketplaceHeaderLinks(fixed)).ok, true);
+  const by = (n) => fixed.headers.find((h) => h.name === n);
+  assert.equal(by('Flipkart_Site Id').sheetLabel, '');
+  assert.ok(!('sheetPrefix' in by('Flipkart_Site Id')));
+  assert.equal(by('Flipkart_Site Type').sheetLabel, 'column');
+  assert.ok(!('sheetName' in by('Flipkart_Site Type')));
+  assert.deepEqual(slotOf(fixed).mappings.filter((m) => m.headerId === typeId).map((m) => m.sheetHeader), slotOf(next).mappings.filter((m) => m.headerId === typeId).map((m) => m.sheetHeader));
+  // The Description an earlier Apply wrote is put right; the admin's own is kept.
+  assert.equal(by(SITE_ID).description, next.headers.find((h) => h.name === SITE_ID).description);
+  assert.equal(by(SITE_TYPE).description, 'my own words');
+  assert.equal(siteIdAmountPlan(fixed), null);
+
+  // The admin puts the sheet in front of Site Id again (Edit › Sheet name): kept.
+  const own = { ...fixed, headers: fixed.headers.map((h) => (h.name === 'Flipkart_Site Id' ? { ...h, sheetLabel: 'prefix' } : h)) };
+  assert.equal(siteIdAmountPlan(own), null);
 });
 
 // The id headers made one per sheet before Site Id: "Campaign ID" (with a
@@ -179,7 +242,8 @@ test('the old per-sheet id headers go — families, mappings, tab picks — unle
   assert.ok(names.includes('Flipkart_TDS ID') && names.includes('TDS ID'));
   const maps = next.marketplaces[1].fileSlots[1].mappings;
   assert.ok(maps.some((m) => m.headerId === RESERVED_HEADER_IDS.transactionId));
-  assert.ok(!maps.some((m) => m.sheetHeader === 'Campaign / Transaction ID' && !next.headers.find((h) => h.id === m.headerId)?.sheetPrefix));
+  // Only the Site headers read Ads' id column now.
+  assert.deepEqual(maps.filter((m) => m.sheetHeader === 'Campaign / Transaction ID').map((m) => next.headers.find((h) => h.id === m.headerId)?.name).sort(), ['Flipkart_Site Id', 'Flipkart_Site Type']);
   // Off the Overview Tab they were in; the Site headers live in their own tab.
   const byId = new Map(next.headers.map((h) => [h.id, h.name]));
   assert.deepEqual(next.overviewTabs[0].headerIds.map((id) => byId.get(id)), ['Order-Id', 'Transaction-Id']);

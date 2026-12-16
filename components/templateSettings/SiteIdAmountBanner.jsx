@@ -21,12 +21,19 @@ function Cell({ column, isNew, text }) {
   return <td className={`pr-3 ${isNew ? '' : 'text-subtle'}`}>{text ?? oneLine(column)}{!isNew && ' ✓'}</td>;
 }
 
+// What a Flipkart header showed and shows now (sheetLabel.js modes).
+const LABEL_TEXT = { '': 'the id only', prefix: 'the sheet name in front of the value', name: 'the sheet name only', column: '[sheet]-[its id column]' };
+
 export default function SiteIdAmountBanner({ draft }) {
   const { addToast } = useToast();
   const plan = useMemo(() => siteIdAmountPlan(draft.config), [draft.config]);
   if (!plan) return null;
   const mp = plan.marketplace.name;
   const made = Object.values(plan.site).every((s) => s.sub);
+  // The mappings coming off, by header — "Site Type × 13".
+  const off = Object.values(plan.site)
+    .map((s) => [s.def.name, plan.unmap.filter((m) => m.headerId === s.sub?.id).length])
+    .filter(([, n]) => n);
 
   const apply = () => {
     const result = withSiteIdAmount(draft.config, plan);
@@ -42,22 +49,22 @@ export default function SiteIdAmountBanner({ draft }) {
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-semibold">{mp}: {SITE_ID}, {SITE_TYPE} and {SITE_AMOUNT} — every line of every payout in one place</p>
         <p>
-          <span className="font-medium">{SITE_ID}</span> = <code className="font-mono">[sheet]-[its id]</code> (Ads-SPWT2606…, never an Order item ID — that is the Order-Id) ·
-          {' '}<span className="font-medium">{SITE_TYPE}</span> = the sheet (Ads, Fines…) ·
+          <span className="font-medium">{SITE_ID}</span> = the line&rsquo;s id as its sheet has it (SPWT2606…, never an Order item ID — that is the Order-Id) ·
+          {' '}<span className="font-medium">{SITE_TYPE}</span> = <code className="font-mono">[sheet]-[its id column]</code> (Ads-Campaign / Transaction ID, Orders-Order item ID) ·
           {' '}<span className="font-medium">{SITE_AMOUNT}</span> = its Settlement Value (Orders: Bank Settlement Value).
           {' '}{made ? 'Already there — only what is missing below is done.' : `Each with a ${mp} header under it; other marketplaces are left out.`}
         </p>
         <div className="overflow-x-auto">
           <table className="mt-1 w-full min-w-[480px] text-left text-[11.5px]">
             <thead className="text-muted">
-              <tr><th className="pr-3 font-medium">Sheet</th><th className="pr-3 font-medium">{SITE_ID} ←</th><th className="pr-3 font-medium">{SITE_TYPE}</th><th className="font-medium">{SITE_AMOUNT} ←</th></tr>
+              <tr><th className="pr-3 font-medium">Sheet</th><th className="pr-3 font-medium">{SITE_ID} ←</th><th className="pr-3 font-medium">{SITE_TYPE} shows</th><th className="font-medium">{SITE_AMOUNT} ←</th></tr>
             </thead>
             <tbody>
               {plan.sheets.map((s) => (
                 <tr key={`${s.slot.id}::${s.sheet}`} className="align-top">
                   <td className="pr-3 font-medium">{s.sheet}</td>
                   {s.idColumn ? <Cell column={s.idColumn} isNew={s.new.id} /> : <td className="pr-3 text-subtle">{s.orders ? 'none — its Order-Id is the id' : 'none — no id of its own'}</td>}
-                  <Cell column={s.amountColumn} isNew={s.new.type} text={s.sheet} />
+                  <Cell column={s.typeColumn} isNew={s.new.type} text={`${s.sheet}-${oneLine(s.typeColumn)}`} />
                   <Cell column={s.amountColumn} isNew={s.new.amount} />
                 </tr>
               ))}
@@ -70,7 +77,10 @@ export default function SiteIdAmountBanner({ draft }) {
         {plan.txn.length > 0 && (
           <p><span className="font-medium">Transaction-Id</span> ← NEFT ID on {plan.txn.map((t) => t.sheet).join(', ')} (it was mapped on Orders only — those lines had no Transaction-Id).</p>
         )}
-        {plan.unmap.length > 0 && <p className="text-muted">{plan.unmap.length} Site mapping{plan.unmap.length > 1 ? 's' : ''} on a wrong sheet or column (an earlier Apply) come off.</p>}
+        {plan.relabel.map((r) => (
+          <p key={r.key}><span className="font-medium">{mp}_{r.name}</span> shows {LABEL_TEXT[r.to]} now (it showed {LABEL_TEXT[r.from]}).</p>
+        ))}
+        {off.length > 0 && <p className="text-muted">Mappings an earlier Apply made on a wrong sheet or column come off:{off.map(([name, n]) => `${name} × ${n}`).join(', ')}.</p>}
         {plan.remove.length > 0 && (
           <div>
             <p className="font-medium text-neg">Removed — {SITE_ID} holds these ids now (with their mappings, and every marketplace&rsquo;s header under each):</p>

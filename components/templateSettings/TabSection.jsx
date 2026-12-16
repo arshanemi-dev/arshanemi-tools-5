@@ -11,6 +11,8 @@ import Field from './Field';
 import NameField from './NameField';
 import IconPicker from './IconPicker';
 import TotalRulesEditor from './TotalRulesEditor';
+import HeaderColorsEditor from './HeaderColorsEditor';
+import { headerItems } from '@/lib/profitLoss/headerColors';
 
 // image 2 · Tab — each entry in the user's sidebar. Compose + order its Title
 // Cards, Graphs and Headers, and set the KPI grid width. Every tab that
@@ -126,6 +128,14 @@ export default function TabSection({ draft, activeId: activeIdProp, onActiveId }
 
               <Field label="Total row" hint="how each column's Total is worked out">
                 <TotalRulesEditor headers={config.headers || []} headerIds={active.headerIds} rules={active.totals} onChange={(totals) => patchItem('tabs', active.id, { totals })} />
+              </Field>
+
+              <Field label="Header colours" hint="each column's header on the dashboard">
+                <HeaderColorsEditor
+                  items={headerItems(config.headers, active.headerIds)}
+                  colors={active.headerColors}
+                  onChange={(headerColors) => patchItem('tabs', active.id, { headerColors })}
+                />
               </Field>
             </>
           )}
