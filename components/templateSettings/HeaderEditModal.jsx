@@ -209,6 +209,28 @@ export default function HeaderEditModal({ open, header = null, headers = [], usa
           />
           Show in table
         </label>
+        {(form.type === 'text' || form.type === 'alphanumeric') && (
+          <label className="flex items-center gap-1.5 text-xs text-muted" title="Each value gets the name of the sheet it was read from in front: Ads-SPWT…, Storage_Recall-LST…">
+            <input
+              type="checkbox"
+              checked={!!form.sheetPrefix}
+              onChange={(e) => set({ sheetPrefix: e.target.checked })}
+              className="accent-[var(--color-action)]"
+            />
+            Put the sheet name in front ([sheet]-[value])
+          </label>
+        )}
+        {(form.type === 'text' || form.type === 'alphanumeric') && (
+          <label className="flex items-center gap-1.5 text-xs text-muted" title="Shows the name of the sheet the line came from (Ads, Fines…) instead of the column's value">
+            <input
+              type="checkbox"
+              checked={!!form.sheetName}
+              onChange={(e) => set({ sheetName: e.target.checked })}
+              className="accent-[var(--color-action)]"
+            />
+            Show only the sheet name
+          </label>
+        )}
       </div>
 
       {form.type === 'formula' && (

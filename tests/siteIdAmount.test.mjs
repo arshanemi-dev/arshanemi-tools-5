@@ -1,0 +1,201 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeHeader, RESERVED_HEADER_IDS, validateGlobalConfig } from '../data/templateSchema.js';
+import { SITE_AMOUNT, SITE_ID, SITE_TAB, SITE_TYPE, siteColumns, siteIdAmountPlan, withSiteIdAmount } from '../lib/profitLoss/siteIdAmount.js';
+import { linkOf, withMarketplaceHeaderLinks } from '../lib/profitLoss/marketplaceHeaderLinks.js';
+import { readHeaderFromRow } from '../lib/profitLoss/resolveTemplate.js';
+
+// Flipkart's Settled Transaction Report: one Site Id ([sheet]-[its id]) and
+// one Site Amount (its Settlement Value) mapped on every sheet.
+
+const SLOT = 'slot_settled';
+const sheet = (name, headers, include = true) => ({ name, headers, include });
+const config = () => ({
+  headers: [
+    { ...makeHeader({ name: 'Order-Id', type: 'text' }), id: RESERVED_HEADER_IDS.orderId, reserved: true },
+    { ...makeHeader({ name: 'Transaction-Id', type: 'text' }), id: RESERVED_HEADER_IDS.transactionId, reserved: true },
+  ],
+  tabs: [], titleCards: [], graphs: [], overviewTabs: [],
+  marketplaces: [
+    { id: 'mp_ms', name: 'Meesho', marketplace: { name: 'Meesho' }, fileSlots: [] },
+    {
+      id: 'mp_fk',
+      name: 'Flipkart',
+      marketplace: { name: 'Flipkart' },
+      fileSlots: [
+        { id: 'slot_orders', kind: 'aux', mappings: [], sheets: [sheet('Orders', ['order_item_id', 'sku', 'quantity'])] },
+        {
+          id: SLOT,
+          kind: 'payment',
+          mappings: [],
+          sheets: [
+            sheet('Report Help', ['A', 'B'], false),
+            sheet('Orders', ['NEFT ID', 'Order item ID', 'Bank Settlement Value (Rs.) \n= SUM(J:R)', 'Sale Amount (Rs.)']),
+            sheet('Ads', ['NEFT ID', 'Settlement Value (Rs.) = SUM(G:K)', 'Campaign / Transaction ID', 'Wallet Redeem (Rs.)']),
+            sheet('Storage_Recall', ['NEFT ID', 'Settlement Value(Rs.) \n= SUM(J:K)', 'Listing ID', 'Recall ID']),
+            sheet('Value Added Services', ['NEFT ID', 'Settlement Value(Rs.)', 'Service Order ID', 'Total Amount (Rs.)']),
+            sheet('TDS', ['NEFT ID', 'Settlement Value (Rs.)', 'ID', 'Claim Date']),
+            sheet('MP Fee Rebate', ['NEFT ID', 'Settlement Value (Rs.)', 'Order ID', 'Order item ID']),
+            sheet('GST_Details', ['Neft Id', 'Order Item ID/ Listing ID', 'Amount (Rs.)']),
+          ],
+        },
+      ],
+    },
+  ],
+});
+
+test('each sheet gets its own id column and its money column', () => {
+  // An Order item ID / Order ID is the Order-Id — never a Site Id.
+  assert.deepEqual(siteColumns(['NEFT ID', 'SKU', 'Order ID', 'Order item ID', 'Settlement Value (Rs.)']), { idColumn: null, amountColumn: 'Settlement Value (Rs.)' });
+  assert.deepEqual(siteColumns(['NEFT ID', 'Settlement Value (Rs.) = SUM(G:K)', 'Campaign / Transaction ID']), { idColumn: 'Campaign / Transaction ID', amountColumn: 'Settlement Value (Rs.) = SUM(G:K)' });
+  assert.equal(siteColumns(['Listing ID', 'Recall ID', 'Settlement Value(Rs.)']).idColumn, 'Listing ID');
+  assert.equal(siteColumns(['Service Order ID', 'Total Amount (Rs.)']).amountColumn, 'Total Amount (Rs.)');
+});
+
+test('the plan: every money sheet but GST_Details — Orders with no Site Id; the Order report has no money', () => {
+  const plan = siteIdAmountPlan(config());
+  assert.equal(plan.problem, '');
+  assert.deepEqual(plan.sheets.map((s) => [s.sheet, s.idColumn]), [
+    ['Orders', null],
+    ['Ads', 'Campaign / Transaction ID'],
+    ['Storage_Recall', 'Listing ID'],
+    ['Value Added Services', 'Service Order ID'],
+    ['TDS', 'ID'],
+    ['MP Fee Rebate', null],
+  ]);
+  assert.deepEqual(plan.skipped.map((s) => s.sheet), ['GST_Details']);
+  // Transaction-Id ← every sheet's NEFT ID (GST_Details' "Neft Id" too).
+  assert.deepEqual(plan.txn.map((t) => `${t.sheet}:${t.column}`), [
+    'Orders:NEFT ID', 'Ads:NEFT ID', 'Storage_Recall:NEFT ID', 'Value Added Services:NEFT ID', 'TDS:NEFT ID', 'MP Fee Rebate:NEFT ID', 'GST_Details:Neft Id',
+  ]);
+  assert.equal(siteIdAmountPlan({ ...config(), marketplaces: [] }), null);
+});
+
+test('Apply: three Our Headers for Flipkart only, mapped sheet by sheet, and their tab — then nothing left to do', () => {
+  const next = withSiteIdAmount(config());
+  assert.equal(validateGlobalConfig(withMarketplaceHeaderLinks(next)).ok, true);
+  const by = (n) => next.headers.find((h) => h.name === n);
+  assert.equal(by(SITE_ID).type, 'text');
+  assert.equal(by(SITE_AMOUNT).type, 'number');
+  assert.equal(by(SITE_TYPE).type, 'text');
+  assert.equal(by('Flipkart_Site Type').sheetName, true);
+  assert.deepEqual(by(SITE_ID).marketplaceSkip, ['mp_ms']);
+  const subId = by('Flipkart_Site Id');
+  const subAmount = by('Flipkart_Site Amount');
+  assert.equal(subId.sheetPrefix, true);
+  assert.equal(linkOf(subAmount).headerId, by(SITE_AMOUNT).id);
+  assert.ok(!next.headers.some((h) => h.name === 'Meesho_Site Id'));
+
+  const maps = next.marketplaces.find((m) => m.id === 'mp_fk').fileSlots.find((s) => s.id === SLOT).mappings;
+  assert.deepEqual(maps.filter((m) => m.headerId === subId.id).map((m) => `${m.sheet}:${m.sheetHeader}`), [
+    'Ads:Campaign / Transaction ID', 'Storage_Recall:Listing ID', 'Value Added Services:Service Order ID', 'TDS:ID',
+  ]);
+  assert.equal(maps.filter((m) => m.headerId === subAmount.id).length, 6);
+  assert.equal(maps.filter((m) => m.headerId === by('Flipkart_Site Type').id).length, 6);
+  assert.ok(maps.some((m) => m.headerId === subAmount.id && m.sheet === 'Orders' && m.sheetHeader.startsWith('Bank Settlement Value')));
+  assert.equal(maps.filter((m) => m.headerId === RESERVED_HEADER_IDS.transactionId).length, 7);
+  assert.ok(!maps.some((m) => /^order (item )?id$/i.test(m.sheetHeader)));
+  // The tab: Transaction-Id → Site Id, then Order-Id, Site Type and Site Amount — nothing else.
+  const tabs = next.overviewTabs.filter((t) => t.name === SITE_TAB);
+  assert.equal(tabs.length, 1);
+  assert.deepEqual(tabs[0].hierarchyHeaderIds, [RESERVED_HEADER_IDS.transactionId, by(SITE_ID).id]);
+  assert.deepEqual(tabs[0].headerIds, [RESERVED_HEADER_IDS.orderId, by(SITE_TYPE).id, by(SITE_AMOUNT).id]);
+  assert.equal(tabs[0].totals[by(SITE_AMOUNT).id].mode, 'sum');
+  assert.equal(siteIdAmountPlan(next), null);
+
+  // A Site Settlement tab made before Order-Id was in it gets Order-Id first.
+  const old = { ...next, overviewTabs: next.overviewTabs.map((t) => (t.name === SITE_TAB ? { ...t, headerIds: [by(SITE_TYPE).id, by(SITE_AMOUNT).id] } : t)) };
+  const fix = siteIdAmountPlan(old);
+  assert.equal(fix.tabNeedsOrderId, true);
+  const fixed = withSiteIdAmount(old, fix);
+  assert.deepEqual(fixed.overviewTabs.find((t) => t.name === SITE_TAB).headerIds, [RESERVED_HEADER_IDS.orderId, by(SITE_TYPE).id, by(SITE_AMOUNT).id]);
+  assert.equal(siteIdAmountPlan(fixed), null);
+
+  // A sheet added later brings the offer back — for that sheet only.
+  const more = structuredClone(next);
+  more.marketplaces[1].fileSlots[1].sheets.push(sheet('Fines', ['NEFT ID', 'Settlement Value(Rs.)', 'Transaction ID']));
+  const plan = siteIdAmountPlan(more);
+  assert.deepEqual(plan.sheets.filter((s) => Object.values(s.new).some(Boolean)).map((s) => s.sheet), ['Fines']);
+  const again = withSiteIdAmount(more, plan);
+  assert.equal(again.headers.filter((h) => h.name === SITE_ID).length, 1);
+  assert.equal(again.overviewTabs.filter((t) => t.name === SITE_TAB).length, 1);
+  assert.equal(siteIdAmountPlan(again), null);
+});
+
+test('a sheetPrefix header shows the sheet its value came from in front', () => {
+  const src = (s, column) => ({ src: `${SLOT}::${s}`, column, slot: SLOT, sheet: s });
+  const header = {
+    ...makeHeader({ name: 'Flipkart_Site Id', type: 'text' }),
+    sheetPrefix: true,
+    mappedFrom: { sources: [src('Orders', 'Order item ID'), src('Ads', 'Campaign / Transaction ID')], exact: true },
+  };
+  const ads = { orderId: 'NONORDER:x', src: `${SLOT}::Ads`, meta: { 'Campaign / Transaction ID': 'SPWT26', 'NEFT ID': 'N1' } };
+  const order = { orderId: '338', src: `${SLOT}::Orders`, meta: { 'Order item ID': '338' } };
+  assert.equal(readHeaderFromRow(header, ads), 'Ads-SPWT26');
+  assert.equal(readHeaderFromRow(header, order), 'Orders-338');
+  assert.equal(readHeaderFromRow({ ...header, sheetPrefix: false }, ads), 'SPWT26');
+  // sheetName (Site Type): just the sheet's name.
+  assert.equal(readHeaderFromRow({ ...header, sheetPrefix: false, sheetName: true }, ads), 'Ads');
+});
+
+// The id headers made one per sheet before Site Id: "Campaign ID" (with a
+// Flipkart and a Meesho header under it) mapped to Ads' id column, "Service
+// Item Id" to GST_Details', and "TDS ID" — which a formula still uses.
+function withOldIds() {
+  const c = config();
+  const our = (name) => ({ ...makeHeader({ name, type: 'number' }), id: `hdr_${name.replace(/\W/g, '')}` });
+  const sub = (base, mp, mpName) => ({ ...makeHeader({ name: `${mpName}_${base.name}`, type: 'number' }), id: `${base.id}_${mp}`, marketplaceLink: { marketplaceId: mp, headerId: base.id } });
+  const campaign = our('Campaign ID');
+  const service = our('Service Item Id');
+  const tds = our('TDS ID');
+  const subs = [sub(campaign, 'mp_fk', 'Flipkart'), sub(campaign, 'mp_ms', 'Meesho'), sub(service, 'mp_fk', 'Flipkart'), sub(tds, 'mp_fk', 'Flipkart')];
+  campaign.fromHeaders = [subs[0].id, subs[1].id];
+  service.fromHeaders = [subs[2].id];
+  tds.fromHeaders = [subs[3].id];
+  const uses = { ...makeHeader({ name: 'TDS Check', type: 'formula' }), formula: 'SUM([Flipkart_TDS ID])' };
+  c.headers.push(campaign, service, tds, ...subs, uses);
+  c.overviewTabs = [{ id: 'ov_fk', name: 'Flipkart', headerIds: [RESERVED_HEADER_IDS.orderId, campaign.id, service.id, RESERVED_HEADER_IDS.transactionId], hierarchyHeaderIds: [RESERVED_HEADER_IDS.orderId], fixedHeaderId: RESERVED_HEADER_IDS.orderId }];
+  const slot = c.marketplaces[1].fileSlots[1];
+  slot.mappings = [
+    { sheet: 'Ads', headerId: subs[0].id, sheetHeader: 'Campaign / Transaction ID' },
+    { sheet: 'Ads', headerId: RESERVED_HEADER_IDS.transactionId, sheetHeader: 'NEFT ID' },
+    { sheet: 'GST_Details', headerId: subs[2].id, sheetHeader: 'Order Item ID/ Listing ID' },
+    { sheet: 'TDS', headerId: subs[3].id, sheetHeader: 'ID' },
+  ];
+  return c;
+}
+
+test('the old per-sheet id headers go — families, mappings, tab picks — unless a formula uses one', () => {
+  const c = withOldIds();
+  const plan = siteIdAmountPlan(c);
+  assert.deepEqual(plan.remove.map((r) => [r.header.name, r.family.length]), [['Campaign ID', 3], ['Service Item Id', 2]]);
+  assert.deepEqual(plan.keep.map((k) => k.header.name), ['Flipkart_TDS ID']);
+
+  const next = withSiteIdAmount(c, plan);
+  assert.equal(validateGlobalConfig(withMarketplaceHeaderLinks(next)).ok, true);
+  const names = next.headers.map((h) => h.name);
+  for (const gone of ['Campaign ID', 'Flipkart_Campaign ID', 'Meesho_Campaign ID', 'Service Item Id', 'Flipkart_Service Item Id']) assert.ok(!names.includes(gone), gone);
+  assert.ok(names.includes('Flipkart_TDS ID') && names.includes('TDS ID'));
+  const maps = next.marketplaces[1].fileSlots[1].mappings;
+  assert.ok(maps.some((m) => m.headerId === RESERVED_HEADER_IDS.transactionId));
+  assert.ok(!maps.some((m) => m.sheetHeader === 'Campaign / Transaction ID' && !next.headers.find((h) => h.id === m.headerId)?.sheetPrefix));
+  // Off the Overview Tab they were in; the Site headers live in their own tab.
+  const byId = new Map(next.headers.map((h) => [h.id, h.name]));
+  assert.deepEqual(next.overviewTabs[0].headerIds.map((id) => byId.get(id)), ['Order-Id', 'Transaction-Id']);
+  assert.equal(siteIdAmountPlan(next), null);
+});
+
+test('Site Id mapped to an Order item ID (an earlier Apply) comes off', () => {
+  const c = config();
+  const first = withSiteIdAmount(c);
+  const subId = first.headers.find((h) => h.name === 'Flipkart_Site Id');
+  first.marketplaces[1].fileSlots[1].mappings.push(
+    { sheet: 'Orders', headerId: subId.id, sheetHeader: 'Order item ID' },
+    { sheet: 'MP Fee Rebate', headerId: subId.id, sheetHeader: 'Order item ID' },
+  );
+  const plan = siteIdAmountPlan(first);
+  assert.equal(plan.unmap.length, 2);
+  const fixed = withSiteIdAmount(first, plan);
+  assert.ok(!fixed.marketplaces[1].fileSlots[1].mappings.some((m) => m.headerId === subId.id && m.sheetHeader === 'Order item ID'));
+  assert.equal(siteIdAmountPlan(fixed), null);
+});
