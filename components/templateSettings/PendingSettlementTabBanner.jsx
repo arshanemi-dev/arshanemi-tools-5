@@ -7,8 +7,7 @@ import { validateGlobalConfig } from '@/data/templateSchema';
 import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLoss/pendingSettlementTab';
 import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
-import { marketplaceTabsPlan, withMarketplaceTabs } from '@/lib/profitLoss/tabMarketplace';
-import { whiteCardsGreenPlan, withWhiteCardsGreen } from '@/lib/profitLoss/whiteCardsGreen';
+import { marketplaceTabColorsPlan, withMarketplaceTabColors } from '@/lib/profitLoss/marketplaceTabColors';
 
 // Template Settings › Header — one-time tab changes, each offered while
 // there is something left to do:
@@ -20,8 +19,7 @@ import { whiteCardsGreenPlan, withWhiteCardsGreen } from '@/lib/profitLoss/white
 const CHANGES = [
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
-  { id: 'mpTabs', planOf: marketplaceTabsPlan, apply: withMarketplaceTabs, text: 'Each marketplace tab (Meesho, Flipkart, Myntra, Amazon) shows only its own accounts — rows whose Account Name starts with that marketplace, e.g. “Flipkart_<Brand>”. Its cards, table and totals all use only those rows. You can change it later in the tab’s Marketplace box.' },
-  { id: 'greenCards', planOf: whiteCardsGreenPlan, apply: withWhiteCardsGreen, text: 'Every Title Card still on a white background gets the same green as the others (#15a85c) with white text.' },
+  { id: 'mpColors', planOf: marketplaceTabColorsPlan, apply: withMarketplaceTabColors, text: 'On the Meesho, Flipkart, Myntra and Amazon tabs: tax headers (Tax Ledger, TCS, TDS, GST) get a yellow background, MP fees headers red, shipping headers orange. Their rows get the same colour, lighter. Change any of them later in the tab’s Header colours.' },
 ];
 
 function TabChange({ draft, change }) {
