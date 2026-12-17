@@ -41,6 +41,10 @@ export default function DashboardHeaderBar({
   // { label, onClick } — the red quick-open button after Open all / Close
   // all (DashboardWorkspace: NEFT Wise Deductions); null = not shown.
   quickOpen = null,
+  // Settlement Date Wise (default) / Order Date Wise — resolveTemplate.js
+  // rowDateReader; no `onDateBasisChange` = not shown.
+  dateBasis = 'settlement',
+  onDateBasisChange = null,
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -48,6 +52,29 @@ export default function DashboardHeaderBar({
       {/* The open tab's own controls go here, before the filters (an Overview
           tab's Open all / Close all — OverviewTab portals them in). */}
       {leadingSlotRef && <div ref={leadingSlotRef} className="contents" />}
+      {onDateBasisChange && (
+        <div role="radiogroup" aria-label="Dates" className="inline-flex shrink-0 overflow-hidden rounded-full border border-divider bg-card p-0.5 text-[12px] font-medium">
+          {[
+            ['order', 'Order Date Wise', 'Orders by their Order Date; a line with no order (an Ads / NEFT deduction) by its Transaction Duration — a June deduction paid in July stays out of July'],
+            ['settlement', 'Settlement Date Wise', 'As before: orders by their Order Date, other lines by the date they were paid'],
+          ].map(([value, label, title]) => {
+            const on = (dateBasis || 'settlement') === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                title={title}
+                onClick={() => !on && onDateBasisChange(value)}
+                className={`rounded-full px-3 py-1 transition-colors ${on ? 'bg-action text-white shadow-sm' : 'text-muted hover:text-foreground'}`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {quickOpen && (
         <button
           type="button"

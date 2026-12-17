@@ -34,7 +34,7 @@ import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/prof
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
-import { readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
+import { DATE_BASIS, readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
 import { useSkuCosts } from '@/lib/profitLoss/useSkuCosts';
 import { RESERVED_HEADER_IDS } from '@/data/templateSchema';
 import { REVIEW_KEY, REVIEW_REASON_KEY, isReviewField } from '@/data/fixedHeaders';
@@ -158,8 +158,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // many rows feed the calculation anymore; every saved row is always in
   // play. Column sort/search/pagination of the RESULT stays entirely inside
   // DetailsTable, which never re-fetches or re-resolves anything.
-  const [pending, setPending] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all' });
-  const [applied, setApplied] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all' });
+  const [pending, setPending] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement });
+  const [applied, setApplied] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement });
   const dirty = JSON.stringify(pending) !== JSON.stringify(applied);
 
   // No "Apply" button — every change above debounces into effect on its own
@@ -682,6 +682,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     dateTo: applied.dateRange.to,
     platform: applied.platform,
     company: applied.company,
+    // Settlement / Order Date Wise (resolveTemplate.js rowDateReader).
+    dateBasis: applied.dateBasis,
     overviewHeaderIds,
     rowKeyIds: tableView ? tableView.rowKeyIds : [],
     // The open normal tab's headers — only they are worked out for its rows.
@@ -1067,7 +1069,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }, [canonicalRows, skuCosts, addToast, sizeHeader, config]);
 
   const resetFilters = () => {
-    const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all' };
+    const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement };
     setPending(fresh);
     setApplied(fresh);
   };
@@ -1363,6 +1365,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               saveProps={{ buildPayload: buildSavePayload, rowCount: canonicalRows.length, disabled: busy || restoring || !!restoreError || calculating || !!calculationError }}
               leadingSlotRef={setHeaderLeadSlot}
               quickOpen={hasData && !drillTab ? neftQuickOpen : null}
+              dateBasis={pending.dateBasis}
+              onDateBasisChange={(dateBasis) => {
+                // At once, like Show all dates — a switch, nothing to type.
+                setPending((s) => ({ ...s, dateBasis }));
+                setApplied((s) => ({ ...s, dateBasis }));
+              }}
               columns={hasData && columnChoices.length ? { options: columnChoices, hidden: hiddenColumnIds, onChange: setHiddenColumnIds } : null}
             />
           )}
