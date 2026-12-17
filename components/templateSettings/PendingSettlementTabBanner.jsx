@@ -7,6 +7,7 @@ import { validateGlobalConfig } from '@/data/templateSchema';
 import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLoss/pendingSettlementTab';
 import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { settlementSplitPlan, withSettlementSplit } from '@/lib/profitLoss/settlementSplit';
 
 // Template Settings › Header — one-time tab changes, each offered while
 // there is something left to do:
@@ -18,6 +19,7 @@ import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLi
 const CHANGES = [
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
+  { id: 'settlementSplit', planOf: settlementSplitPlan, apply: withSettlementSplit, text: 'Order Wise Settlement = the order lines only, NEFT Wise Deductions = the other lines only (Ads, Storage, Claims…), Bank/NEFT Settlement = the two added up — so Banking, Quick P&L and Site Settlement show the same numbers.' },
 ];
 
 function TabChange({ draft, change }) {
