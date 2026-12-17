@@ -7,6 +7,7 @@ import { validateGlobalConfig } from '@/data/templateSchema';
 import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLoss/pendingSettlementTab';
 import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { marketplaceTabsPlan, withMarketplaceTabs } from '@/lib/profitLoss/tabMarketplace';
 
 // Template Settings › Header — one-time tab changes, each offered while
 // there is something left to do:
@@ -18,6 +19,7 @@ import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLi
 const CHANGES = [
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
+  { id: 'mpTabs', planOf: marketplaceTabsPlan, apply: withMarketplaceTabs, text: 'Each marketplace tab (Meesho, Flipkart, Myntra, Amazon) shows only its own accounts — rows whose Account Name starts with that marketplace, e.g. “Flipkart_<Brand>”. Its cards, table and totals all use only those rows. You can change it later in the tab’s Marketplace box.' },
 ];
 
 function TabChange({ draft, change }) {

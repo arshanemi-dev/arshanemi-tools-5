@@ -13,6 +13,8 @@ import SectionHead from './SectionHead';
 import Field from './Field';
 import TotalRulesEditor from './TotalRulesEditor';
 import HeaderColorsEditor from './HeaderColorsEditor';
+import TitleCardColorsEditor from './TitleCardColorsEditor';
+import TabMarketplacePicker from './TabMarketplacePicker';
 import { headerItems } from '@/lib/profitLoss/headerColors';
 import NameField from './NameField';
 
@@ -88,6 +90,7 @@ export default function OverviewTabSection({ draft, activeId: activeIdProp, onAc
                   fallback={DEFAULT_OVERVIEW_ICON}
                   onChange={(icon) => patchItem('overviewTabs', active.id, { icon })}
                 />
+                <TabMarketplacePicker config={config} value={active.marketplaceId || ''} onChange={(marketplaceId) => patchItem('overviewTabs', active.id, { marketplaceId })} />
               </div>
               <HierarchyLevelsEditor options={headerOpts} value={levelIds} onChange={setLevels} />
 
@@ -143,6 +146,10 @@ export default function OverviewTabSection({ draft, activeId: activeIdProp, onAc
                   />
                 </Field>
               )}
+
+              <Field label="Title Card colours" hint="each card on the dashboard">
+                <TitleCardColorsEditor cards={((active.titleCardIds) || []).map((id) => (config.titleCards || []).find((c) => c.id === id)).filter(Boolean)} onPatch={(id, patch) => patchItem('titleCards', id, patch)} />
+              </Field>
             </>
           )}
       </div>

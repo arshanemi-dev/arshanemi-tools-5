@@ -4,12 +4,13 @@ import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
-import { AGGREGATE_BUILTIN_NAMES, FORMATS, HEADER_DESCRIPTION_MAX_WORDS, capWords, isDuplicateName, makeTitleCard } from '@/data/templateSchema';
+import { AGGREGATE_BUILTIN_NAMES, FORMATS, isHexColor, HEADER_DESCRIPTION_MAX_WORDS, capWords, isDuplicateName, makeTitleCard } from '@/data/templateSchema';
 import { isOurHeader } from '@/lib/profitLoss/headerUsage';
 import { allHeaderSections } from '@/lib/profitLoss/formulaPicks';
 import { matchesQuery, sortItems } from '@/lib/profitLoss/listSort';
 import { itemUsages, withoutTitleCard } from '@/lib/profitLoss/sectionItems';
 import { cardTabTarget, linkableTabs } from '@/lib/profitLoss/titleCardLinks';
+import { ColorPick } from './ColorField';
 import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaNoteText, Muted, Tag } from './InlineTable';
 
 // Title Card › New — every title card in one table, edited in place:
@@ -18,7 +19,8 @@ import InlineTable, { CellArea, CellInput, CellSelect, FormulaCell, FormulaNoteT
 // the tab strip hidden under a bar with the card and Back (titleCardLinks.js).
 // The Hover Description is the ⓘ beside the card's name on the dashboard
 // (KpiCard). Details = each value's type + format, and the admin's own notes.
-// Colours stay in the Current view.
+// Colours = the card's own Background and Text colour (asked for on
+// 2026-12-17 — they were only in the Current view), '' = the theme's.
 
 const VALUE_TYPES = [['formula', 'Formula'], ['number', 'Number'], ['text', 'Text']];
 const TYPE_LABEL = Object.fromEntries(VALUE_TYPES);
@@ -29,6 +31,7 @@ const COLUMNS = [
   { key: 'opens', label: 'Opens Tab', width: 11, hint: 'Clicking the card on the dashboard opens this tab — the tab strip hides, with the card’s name, value and a Back button' },
   { key: 'description', label: 'Hover Description', width: 15, hint: 'Shown on the dashboard when hovering the ⓘ beside the card name' },
   { key: 'details', label: 'Details', width: 13, hint: 'Each value’s type and format, and your own notes' },
+  { key: 'colors', label: 'Colours', width: 13, hint: 'The card’s own Background and Text colour on the dashboard — empty = the theme’s' },
 ];
 
 const valuesOf = (c) => ({
@@ -42,6 +45,8 @@ const valuesOf = (c) => ({
   description: c.description || '',
   details: c.details || '',
   openTabId: c.openTabId || '',
+  bgColor: isHexColor(c.bgColor) ? c.bgColor.toLowerCase() : '',
+  textColor: isHexColor(c.textColor) ? c.textColor.toLowerCase() : '',
 });
 const BLANK = valuesOf({ name: '' });
 
@@ -102,6 +107,31 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
       if (editing) return <CellArea value={v.description} onChange={(description) => set({ description })} autoFocus={focus} maxWords={HEADER_DESCRIPTION_MAX_WORDS} placeholder="What this card shows — the ⓘ beside its name on the dashboard" />;
       return card.description ? <p className="whitespace-pre-line break-words text-[12px] text-foreground">{card.description}</p> : <Muted>—</Muted>;
     }
+    if (col === 'colors') {
+      if (editing) {
+        const pick = (field, label, fallback) => (
+          <span className="flex items-center gap-1.5">
+            <span className="w-8 text-[11px] text-subtle">{label}</span>
+            <ColorPick label={`${v.name || 'Title card'} ${label.toLowerCase()}`} value={v[field]} fallback={fallback} boxClassName="w-20" onChange={(c) => set({ [field]: c })} />
+          </span>
+        );
+        return (
+          <div className="flex flex-col gap-1.5">
+            {pick('bgColor', 'Back', '#ffffff')}
+            {pick('textColor', 'Text', '#111827')}
+          </div>
+        );
+      }
+      const bg = isHexColor(card.bgColor) ? card.bgColor : '';
+      const text = isHexColor(card.textColor) ? card.textColor : '';
+      if (!bg && !text) return <Muted>Default</Muted>;
+      return (
+        <span className="flex flex-col items-start gap-1">
+          <span className="max-w-full truncate rounded-xl border border-divider bg-background px-2 py-0.5 text-[12px] font-medium text-foreground" style={{ backgroundColor: bg || undefined, color: text || undefined }}>{card.name || 'Untitled'}</span>
+          <span className="font-mono text-[10.5px] text-subtle">{bg || 'default'} · {text || 'default'}</span>
+        </span>
+      );
+    }
     // details
     if (editing) {
       const line = (slot, label) => (
@@ -135,6 +165,8 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
     subValue: { ...(card.subValue || {}), type: v.subType, formula: String(v.sub || '').trim(), format: v.subFormat },
     description: capWords(String(v.description || '').trim()),
     details: String(v.details || '').trim(),
+    bgColor: isHexColor(v.bgColor) ? v.bgColor : '',
+    textColor: isHexColor(v.textColor) ? v.textColor : '',
   });
   const problemOf = (id, name) => {
     if (!name) return 'Give the title card a name';
@@ -176,6 +208,7 @@ export default function TitleCardTable({ draft, query = '', sort, activeId = nul
       opens: cardTabTarget(config, c)?.name || '',
       description: c.description || '',
       details: `Main ${valueText(c.mainValue)} · Sub ${valueText(c.subValue)}`,
+      colors: [c.bgColor, c.textColor].filter(Boolean).join(' · ') || 'Default',
     },
     autoFocus: 'main',
     render: render(c),

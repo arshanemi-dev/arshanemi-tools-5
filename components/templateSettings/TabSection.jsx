@@ -12,6 +12,8 @@ import NameField from './NameField';
 import IconPicker from './IconPicker';
 import TotalRulesEditor from './TotalRulesEditor';
 import HeaderColorsEditor from './HeaderColorsEditor';
+import TitleCardColorsEditor from './TitleCardColorsEditor';
+import TabMarketplacePicker from './TabMarketplacePicker';
 import { headerItems } from '@/lib/profitLoss/headerColors';
 
 // image 2 · Tab — each entry in the user's sidebar. Compose + order its Title
@@ -93,6 +95,7 @@ export default function TabSection({ draft, activeId: activeIdProp, onActiveId }
                   fallback={DEFAULT_TAB_ICON}
                   onChange={(icon) => patchItem('tabs', active.id, { icon })}
                 />
+                <TabMarketplacePicker config={config} value={active.marketplaceId || ''} onChange={(marketplaceId) => patchItem('tabs', active.id, { marketplaceId })} />
                 <button
                   type="button"
                   onClick={deleteTab}
@@ -136,6 +139,10 @@ export default function TabSection({ draft, activeId: activeIdProp, onActiveId }
                   colors={active.headerColors}
                   onChange={(headerColors) => patchItem('tabs', active.id, { headerColors })}
                 />
+              </Field>
+
+              <Field label="Title Card colours" hint="each card on the dashboard">
+                <TitleCardColorsEditor cards={((active.titleCardIds) || []).map((id) => (config.titleCards || []).find((c) => c.id === id)).filter(Boolean)} onPatch={(id, patch) => patchItem('titleCards', id, patch)} />
               </Field>
             </>
           )}
