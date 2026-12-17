@@ -1,6 +1,6 @@
 'use client';
 
-import { FileSpreadsheet, FileText, RotateCcw, Settings } from 'lucide-react';
+import { ArrowUpRight, FileSpreadsheet, FileText, RotateCcw, Settings } from 'lucide-react';
 import ValueFilter from './ValueFilter';
 import ColumnsFilter from './ColumnsFilter';
 import DateRangeFilter from './DateRangeFilter';
@@ -38,6 +38,9 @@ export default function DashboardHeaderBar({
   leadingSlotRef = null,
   // { options, hidden, onChange } — the Columns dropdown; null = not shown.
   columns = null,
+  // { label, onClick } — the red quick-open button after Open all / Close
+  // all (DashboardWorkspace: NEFT Wise Deductions); null = not shown.
+  quickOpen = null,
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -45,6 +48,16 @@ export default function DashboardHeaderBar({
       {/* The open tab's own controls go here, before the filters (an Overview
           tab's Open all / Close all — OverviewTab portals them in). */}
       {leadingSlotRef && <div ref={leadingSlotRef} className="contents" />}
+      {quickOpen && (
+        <button
+          type="button"
+          onClick={quickOpen.onClick}
+          title={`Open the ${quickOpen.label} tab — Back returns here`}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#ff0000] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#d90000]"
+        >
+          {quickOpen.label} <ArrowUpRight size={13} />
+        </button>
+      )}
       {columns && <ColumnsFilter options={columns.options} hidden={columns.hidden} onChange={columns.onChange} />}
       <ValueFilter label="Account Names" allLabel="All Account Names" options={companyOptions} value={company} onChange={onCompanyChange} />
       <DateRangeFilter value={dateRange} onChange={onDateChange} />

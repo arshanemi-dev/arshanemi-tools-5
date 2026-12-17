@@ -22,9 +22,11 @@ export default function TitleCardDrillBar({ name, tabName, value = {}, format = 
       </button>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="text-[13px] text-muted">{name}</span>
-        <span className={`text-[1.35rem] font-bold leading-tight tracking-tight ${neg ? 'text-neg' : 'text-foreground'}`}>
-          {prefix}{main === '' || main == null ? '0' : main}
-        </span>
+        {value.main && ( // no value at all (the NEFT Wise Deductions button with no card to read) → just the name
+          <span className={`text-[1.35rem] font-bold leading-tight tracking-tight ${neg ? 'text-neg' : 'text-foreground'}`}>
+            {prefix}{main === '' || main == null ? '0' : main}
+          </span>
+        )}
         {sub != null && sub !== '' && sub != 0 && <span className="text-[13px] font-medium text-subtle">{sub}</span>}
       </div>
       {tabName && <span className="ml-auto truncate text-[12.5px] text-subtle">{tabName}</span>}

@@ -1093,6 +1093,31 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       signed: !!card.mainValue?.signed,
     }),
   }), [config, activeTabId]);
+  // The header bar's red "NEFT Wise Deductions" button (asked for on
+  // 2026-12-17 — hard-coded to that tab, by name): opens it the way a Title
+  // Card does — the Back bar, with the "NEFT Wise Deduction" card's value
+  // when the tab shows that card. Not shown on that tab itself, or when the
+  // template has no such tab.
+  const neftTab = useMemo(
+    () => [...(config.tabs || []), ...(config.overviewTabs || [])].find((t) => /^neft wise deductions?$/i.test(String(t.name || '').trim())) || null,
+    [config.tabs, config.overviewTabs],
+  );
+  const neftQuickOpen = useMemo(() => {
+    if (!neftTab || activeTabId === neftTab.id) return null;
+    const card = (config.titleCards || []).find((c) => /^neft wise deductions?$/i.test(String(c.name || '').trim())) || null;
+    return {
+      label: 'NEFT Wise Deductions',
+      onClick: () => setDrill({
+        cardId: card?.id ?? null,
+        name: 'NEFT Wise Deductions',
+        tabId: neftTab.id,
+        fromTabId: activeTabId,
+        value: {},
+        format: card?.mainValue?.format || 'money',
+        signed: !!card?.mainValue?.signed,
+      }),
+    };
+  }, [neftTab, activeTabId, config.titleCards]);
   const backFromCard = useCallback(() => {
     if (drill?.fromTabId) setPreferredTabId(drill.fromTabId);
     setDrill(null);
@@ -1337,6 +1362,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               onOpenHistory={() => setHistoryOpen(true)}
               saveProps={{ buildPayload: buildSavePayload, rowCount: canonicalRows.length, disabled: busy || restoring || !!restoreError || calculating || !!calculationError }}
               leadingSlotRef={setHeaderLeadSlot}
+              quickOpen={hasData && !drillTab ? neftQuickOpen : null}
               columns={hasData && columnChoices.length ? { options: columnChoices, hidden: hiddenColumnIds, onChange: setHiddenColumnIds } : null}
             />
           )}
