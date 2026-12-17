@@ -88,15 +88,15 @@ test('Apply: three Our Headers for Flipkart only, mapped sheet by sheet, and the
   assert.equal(by(SITE_AMOUNT).type, 'number');
   assert.equal(by(SITE_TYPE).type, 'text');
   assert.deepEqual(by(SITE_ID).marketplaceSkip, ['mp_ms']);
-  const subId = by('Flipkart_Site Id');
-  const subType = by('Flipkart_Site Type');
-  const subAmount = by('Flipkart_Site Amount');
+  const subId = by('Flipkart_Deduction Id');
+  const subType = by('Flipkart_NEFT Sheet/Id');
+  const subAmount = by('Flipkart_NEFT Wise Settlement');
   // Site Id: the id as it is; Site Type: [sheet]-[its id column].
   assert.equal(sheetLabelOf(subId), '');
   assert.equal(subType.sheetLabel, 'column');
   assert.equal(sheetLabelOf(subAmount), '');
   assert.equal(linkOf(subAmount).headerId, by(SITE_AMOUNT).id);
-  assert.ok(!next.headers.some((h) => h.name === 'Meesho_Site Id'));
+  assert.ok(!next.headers.some((h) => h.name === 'Meesho_Deduction Id'));
 
   const maps = next.marketplaces.find((m) => m.id === 'mp_fk').fileSlots.find((s) => s.id === SLOT).mappings;
   const mapsOf = (h) => maps.filter((m) => m.headerId === h.id).map((m) => `${m.sheet}:${m.sheetHeader}`);
@@ -140,7 +140,7 @@ test('Apply: three Our Headers for Flipkart only, mapped sheet by sheet, and the
 test('a header shows the sheet its value came from as its Sheet name setting says', () => {
   const src = (s, column) => ({ src: `${SLOT}::${s}`, column, slot: SLOT, sheet: s });
   const header = {
-    ...makeHeader({ name: 'Flipkart_Site Type', type: 'text' }),
+    ...makeHeader({ name: 'Flipkart_NEFT Sheet/Id', type: 'text' }),
     mappedFrom: { sources: [src('Orders', 'Order item ID'), src('Ads', 'Campaign / Transaction ID')], exact: true },
   };
   const ads = { orderId: 'NONORDER:x', src: `${SLOT}::Ads`, meta: { 'Campaign / Transaction ID': 'SPWT26', 'NEFT ID': 'N1' } };
@@ -166,17 +166,17 @@ test('an earlier Apply — Site Id with the sheet in front, Site Type the sheet 
   const idOf = (cfg, name) => cfg.headers.find((h) => h.name === name).id;
   // The state before: as the first Apply left it.
   const old = structuredClone(next);
-  const typeId = idOf(old, 'Flipkart_Site Type');
+  const typeId = idOf(old, 'Flipkart_NEFT Sheet/Id');
   old.headers = old.headers.map((h) => {
     const bare = { ...h };
     delete bare.sheetLabel;
-    if (h.name === 'Flipkart_Site Id') return { ...bare, sheetPrefix: true };
-    if (h.name === 'Flipkart_Site Type') return { ...bare, sheetName: true };
+    if (h.name === 'Flipkart_Deduction Id') return { ...bare, sheetPrefix: true };
+    if (h.name === 'Flipkart_NEFT Sheet/Id') return { ...bare, sheetName: true };
     if (h.name === SITE_ID) return { ...h, description: 'The id of the line in its own sheet, with the sheet name in front — Ads-<Campaign ID>, Storage_Recall-<Listing ID>, a Services sheet-<Service Order ID>…' };
     if (h.name === SITE_TYPE) return { ...h, description: 'my own words' };
     return h;
   });
-  const amountOf = new Map(slotOf(old).mappings.filter((m) => m.headerId === idOf(old, 'Flipkart_Site Amount')).map((m) => [m.sheet, m.sheetHeader]));
+  const amountOf = new Map(slotOf(old).mappings.filter((m) => m.headerId === idOf(old, 'Flipkart_NEFT Wise Settlement')).map((m) => [m.sheet, m.sheetHeader]));
   slotOf(old).mappings = slotOf(old).mappings.map((m) => (m.headerId === typeId ? { ...m, sheetHeader: amountOf.get(m.sheet) } : m));
 
   const plan = siteIdAmountPlan(old);
@@ -186,10 +186,10 @@ test('an earlier Apply — Site Id with the sheet in front, Site Type the sheet 
   const fixed = withSiteIdAmount(old, plan);
   assert.equal(validateGlobalConfig(withMarketplaceHeaderLinks(fixed)).ok, true);
   const by = (n) => fixed.headers.find((h) => h.name === n);
-  assert.equal(by('Flipkart_Site Id').sheetLabel, '');
-  assert.ok(!('sheetPrefix' in by('Flipkart_Site Id')));
-  assert.equal(by('Flipkart_Site Type').sheetLabel, 'column');
-  assert.ok(!('sheetName' in by('Flipkart_Site Type')));
+  assert.equal(by('Flipkart_Deduction Id').sheetLabel, '');
+  assert.ok(!('sheetPrefix' in by('Flipkart_Deduction Id')));
+  assert.equal(by('Flipkart_NEFT Sheet/Id').sheetLabel, 'column');
+  assert.ok(!('sheetName' in by('Flipkart_NEFT Sheet/Id')));
   assert.deepEqual(slotOf(fixed).mappings.filter((m) => m.headerId === typeId).map((m) => m.sheetHeader), slotOf(next).mappings.filter((m) => m.headerId === typeId).map((m) => m.sheetHeader));
   // The Description an earlier Apply wrote is put right; the admin's own is kept.
   assert.equal(by(SITE_ID).description, next.headers.find((h) => h.name === SITE_ID).description);
@@ -197,7 +197,7 @@ test('an earlier Apply — Site Id with the sheet in front, Site Type the sheet 
   assert.equal(siteIdAmountPlan(fixed), null);
 
   // The admin puts the sheet in front of Site Id again (Edit › Sheet name): kept.
-  const own = { ...fixed, headers: fixed.headers.map((h) => (h.name === 'Flipkart_Site Id' ? { ...h, sheetLabel: 'prefix' } : h)) };
+  const own = { ...fixed, headers: fixed.headers.map((h) => (h.name === 'Flipkart_Deduction Id' ? { ...h, sheetLabel: 'prefix' } : h)) };
   assert.equal(siteIdAmountPlan(own), null);
 });
 
@@ -242,7 +242,7 @@ test('the old per-sheet id headers go — families, mappings, tab picks — unle
   const maps = next.marketplaces[1].fileSlots[1].mappings;
   assert.ok(maps.some((m) => m.headerId === RESERVED_HEADER_IDS.transactionId));
   // Only the Site headers read Ads' id column now.
-  assert.deepEqual(maps.filter((m) => m.sheetHeader === 'Campaign / Transaction ID').map((m) => next.headers.find((h) => h.id === m.headerId)?.name).sort(), ['Flipkart_Site Id', 'Flipkart_Site Type']);
+  assert.deepEqual(maps.filter((m) => m.sheetHeader === 'Campaign / Transaction ID').map((m) => next.headers.find((h) => h.id === m.headerId)?.name).sort(), ['Flipkart_Deduction Id', 'Flipkart_NEFT Sheet/Id']);
   // Off the Overview Tab they were in; the Site headers live in their own tab.
   const byId = new Map(next.headers.map((h) => [h.id, h.name]));
   assert.deepEqual(next.overviewTabs[0].headerIds.map((id) => byId.get(id)), ['Order-Id', 'Transaction-Id']);
@@ -252,7 +252,7 @@ test('the old per-sheet id headers go — families, mappings, tab picks — unle
 test('Site Id mapped to an Order item ID (an earlier Apply) comes off', () => {
   const c = config();
   const first = withSiteIdAmount(c);
-  const subId = first.headers.find((h) => h.name === 'Flipkart_Site Id');
+  const subId = first.headers.find((h) => h.name === 'Flipkart_Deduction Id');
   first.marketplaces[1].fileSlots[1].mappings.push(
     { sheet: 'Orders', headerId: subId.id, sheetHeader: 'Order item ID' },
     { sheet: 'MP Fee Rebate', headerId: subId.id, sheetHeader: 'Order item ID' },

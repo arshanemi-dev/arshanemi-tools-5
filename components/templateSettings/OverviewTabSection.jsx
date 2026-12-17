@@ -119,6 +119,12 @@ export default function OverviewTabSection({ draft, activeId: activeIdProp, onAc
               </Field>
 
               {levelIds.length > 0 && (
+                <Field label="Rows must have" hint={`a row blank on any of these is left out — ${(active.requiredHeaderIds || []).length}`}>
+                  <HeaderPickerStrip label="Header" options={otherHeaderOpts} selectedIds={active.requiredHeaderIds || []} onChange={(requiredHeaderIds) => patchItem('overviewTabs', active.id, { requiredHeaderIds })} />
+                </Field>
+              )}
+
+              {levelIds.length > 0 && (
                 <Field label="Total row" hint="how each column's Total is worked out">
                   <TotalRulesEditor headers={config.headers || []} headerIds={active.headerIds || []} rules={active.totals} onChange={(totals) => patchItem('overviewTabs', active.id, { totals })} />
                 </Field>

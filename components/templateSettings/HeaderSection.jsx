@@ -24,7 +24,6 @@ import { FullPageButton, SectionViewTabs, sectionBoxClass, useFullPage, useSecti
 import { linkOf, linkedHeadersOf, withOurHeaderAdded } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import FinalPlFixBanner from './FinalPlFixBanner';
 import PendingOrderIdBanner from './PendingOrderIdBanner';
-import SiteIdAmountBanner from './SiteIdAmountBanner';
 import PendingSettlementTabBanner from './PendingSettlementTabBanner';
 
 // Header — Our Headers (the global config's own headers) and their mapping
@@ -455,8 +454,6 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
       <PendingOrderIdBanner draft={draft} />
       {/* The Pending Settlement tab: Pending Order Id first, only unpaid orders */}
       <PendingSettlementTabBanner draft={draft} />
-      {/* Flipkart: Site Id + Site Amount mapped on every sheet — Apply only changes the editor */}
-      <SiteIdAmountBanner draft={draft} />
 
       {pane === 'new' ? (
         <div className={`space-y-3 rounded-xl border border-divider bg-background py-4 ${full ? 'flex min-h-0 flex-1 flex-col' : ''}`}>

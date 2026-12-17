@@ -30,13 +30,13 @@ function TabChange({ draft, change }) {
     const check = validateGlobalConfig(withMarketplaceHeaderLinks(result));
     if (!check.ok) { addToast(`Not applied — ${check.errors[0]}`, 'error'); return; }
     draft.setConfig(result);
-    addToast(`${plan.tab.name} tab changed — not saved yet: press Save New Version to keep it`);
+    addToast(`${plan.done || `${plan.tab.name} tab changed`} — not saved yet: press Save New Version to keep it`);
   };
 
   return (
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-action/30 bg-action-soft px-3 py-2 text-[12px] text-foreground">
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-semibold">Tab change: {plan.tab.name}</p>
+        <p className="font-semibold">{plan.title || `Tab change: ${plan.tab.name}`}</p>
         <p>{change.text}</p>
         {plan.steps.length > 0 && (
           <ul className="list-disc space-y-0.5 pl-5">
