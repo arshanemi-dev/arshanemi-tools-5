@@ -7,6 +7,7 @@ import { validateGlobalConfig } from '@/data/templateSchema';
 import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLoss/pendingSettlementTab';
 import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { neftLinesPlan, withNeftLinesFixed } from '@/lib/profitLoss/neftLinesFix';
 import { marketplaceTabColorsPlan, withMarketplaceTabColors } from '@/lib/profitLoss/marketplaceTabColors';
 
 // Template Settings › Header — one-time tab changes, each offered while
@@ -19,6 +20,7 @@ import { marketplaceTabColorsPlan, withMarketplaceTabColors } from '@/lib/profit
 const CHANGES = [
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
+  { id: 'neftLines', planOf: neftLinesPlan, apply: withNeftLinesFixed, text: 'Meesho’s Ads Cost lines now take the Transaction-Id paid on their Deduction Date. So they count in NEFT: Bank/NEFT Settlement adds NEFT Wise Deductions, the Ads lines get a Deduction Id (their Campaign ID) so the NEFT Wise Deductions tab shows them, and a card that took NEFT Wise Deductions off now adds them (they are already minus).' },
   { id: 'mpColors', planOf: marketplaceTabColorsPlan, apply: withMarketplaceTabColors, text: 'On the Meesho, Flipkart, Myntra and Amazon tabs: tax headers (Tax Ledger, TCS, TDS, GST) get a yellow background, MP fees headers red, shipping headers orange. Their rows get the same colour, lighter. Change any of them later in the tab’s Header colours.' },
 ];
 
