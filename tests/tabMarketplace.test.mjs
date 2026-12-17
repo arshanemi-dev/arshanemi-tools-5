@@ -31,3 +31,23 @@ test('a marketplace tab keeps only its own accounts — by Account Name, else th
   // the dashboard's config knows the names through readingConfig
   assert.deepEqual(tabMarketplace({ ...reading, overviewTabs: [{ id: 'o', marketplaceId: 'mp_fk' }] }, 'o'), { id: 'mp_fk', name: 'Flipkart' });
 });
+
+test('a marketplace tab\'s result counts only its own rows — 0 when that marketplace has none', async () => {
+  const { runCalculationTask } = await import('../lib/profitLoss/calculationTasks.js');
+  const { makeEmptyGlobalConfig, makeHeader } = await import('../data/templateSchema.js');
+  const base = makeEmptyGlobalConfig();
+  const h = makeHeader({ name: 'Amount', type: 'number', source: 'manual' });
+  const config = {
+    ...base,
+    headers: [...base.headers, h],
+    marketplaceNames: { mp_fk: 'Flipkart', mp_ms: 'Meesho' },
+    tabs: [{ id: 'fk', name: 'Flipkart', marketplaceId: 'mp_fk', headerIds: [h.id], titleCardIds: [], graphIds: [] }, { id: 'ms', name: 'Meesho', marketplaceId: 'mp_ms', headerIds: [h.id], titleCardIds: [], graphIds: [] }],
+  };
+  const rows = [1, 2, 3].map((i) => ({ rowId: `r${i}`, orderId: `O${i}`, sku: 'S', company: 'Flipkart_B', qty: 1, meta: {} }));
+  const options = { dateFrom: null, dateTo: null, platform: 'all', company: 'all' };
+  const fk = await runCalculationTask('view', { config, activeTabId: 'fk', parts: null, rows, skuCosts: {}, options });
+  assert.deepEqual(fk.resolved.tabMarketplace, { name: 'Flipkart', rowCount: 3 });
+  const ms = await runCalculationTask('view', { config, activeTabId: 'ms', parts: null, rows, skuCosts: {}, options });
+  assert.deepEqual(ms.resolved.tabMarketplace, { name: 'Meesho', rowCount: 0 });
+  assert.deepEqual(ms.resolved.companyOptions, ['Flipkart_B']); // the picker still lists every account
+});

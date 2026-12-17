@@ -520,3 +520,12 @@ html[data-theme="light"] .wp-content .wp-block-info {
 .tool-splash-failsafe {
   animation: tool-splash-failsafe-hide 0.3s ease 5s forwards;
 }
+
+/* Table rows are never bold (asked for on 2026-12-17): every body cell —
+   in every table, the Total row included — and everything inside it shows
+   at the normal weight, whatever class a cell or its text has. Headers
+   (<th>) keep theirs. */
+td,
+td * {
+  font-weight: 400 !important;
+}

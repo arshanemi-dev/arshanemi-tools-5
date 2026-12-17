@@ -1358,10 +1358,21 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               look identical to "nothing was ever uploaded", with no clue
               why. Settlement exports are almost always older than the
               default 7-day window. */}
-          {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.rowCount === 0 && (
+          {/* A tab set to a marketplace (tabMarketplace.js) counts only that
+              marketplace's rows — and says so when it has none at all. */}
+          {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.tabMarketplace?.rowCount === 0 && (
+            <div className="mt-4 rounded-lg bg-card px-3 py-2 text-[13px] text-muted">
+              No {resolved.tabMarketplace.name} data uploaded yet — this tab shows only {resolved.tabMarketplace.name} accounts ({resolved.tabMarketplace.name}_Brand).
+            </div>
+          )}
+          {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.rowCount === 0 && resolved.tabMarketplace?.rowCount !== 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neg/10 px-3 py-2 text-[13px] text-neg">
               <span>
-                {canonicalRows.length} row{canonicalRows.length === 1 ? '' : 's'} uploaded, but none fall in the selected date range.
+                {(() => {
+                  const mp = resolved.tabMarketplace;
+                  const n = mp ? mp.rowCount : canonicalRows.length;
+                  return `${n}${mp ? ` ${mp.name}` : ''} row${n === 1 ? '' : 's'} uploaded, but none fall in the selected date range.`;
+                })()}
               </span>
               <button
                 type="button"
