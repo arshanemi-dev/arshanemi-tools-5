@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
 import { unquoteValue } from '../data/platforms/canonical.js';
 import { parseAllTabs } from '../lib/sheet/parseWorkbook.js';
-import { readAdsLines } from '../lib/profitLoss/adsLedger.js';
 
 // Every value read from an uploaded file loses the quote marks an export
 // wrapped it in — """X""" → X (data/platforms/canonical.js unquoteValue).
@@ -55,14 +54,3 @@ test('an uploaded workbook\'s values come out clean — every column', async () 
   assert.deepEqual(wb.byTab.Orders.headerRow, ['order_id', 'sku', 'product_title', 'quantity', 'note']);
 });
 
-test('an Ads tab read straight off the file comes out clean too', () => {
-  const lines = [
-    ['Deduction Duration', 'Deduction Date', 'Campaign ID', 'Total Ads Cost'],
-    ['"""2026-07-01"""', '"""2026-07-03"""', '"""C-77"""', '"""120.50"""'],
-  ];
-  const [line] = readAdsLines(lines);
-  assert.equal(line.spendDate, '2026-07-01');
-  assert.equal(line.deductDate, '2026-07-03');
-  assert.equal(line.campaignId, 'C-77');
-  assert.equal(line.total, 120.5);
-});

@@ -97,7 +97,7 @@ export default function PositionSettingsPage() {
   const { addToast } = useToast();
   const params = useSearchParams();
   const { templates, globalConfig, headerGroups, templatesReady, templatesCurrent, templatesChecked, templatesError, retryTemplates, liveVersion } = useLiveTemplates({ addToast });
-  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout, forgetAccount } = useDashboardSettings({ addToast });
+  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout } = useDashboardSettings({ addToast });
 
   const marketplaceId = params.get('m');
   const marketplace = templates.find((t) => t.id === marketplaceId) || templates[0] || null;
@@ -293,7 +293,7 @@ export default function PositionSettingsPage() {
           <ScopeActions what={activeTab.name} dirty={dirtyTabIds.includes(activeTab.id)} problem={activeProblem} saving={savingLayout} onReset={() => resetTab(activeTab.id)} onSave={() => commit({ tabIds: [activeTab.id] })} />
         )}
       </header>
-      {openSection === 'accounts' && <AccountNamesSection marketplaces={templates.map((t) => ({ id: t.id, name: t.marketplaceName }))} actionsSlot={actionsSlot} onDeleted={forgetAccount} />}
+      {openSection === 'accounts' && <AccountNamesSection marketplaces={templates.map((t) => ({ id: t.id, name: t.marketplaceName }))} actionsSlot={actionsSlot} />}
       {openSection === 'marketsTabs' && (
       <Card
         title="Market Places & Tabs"

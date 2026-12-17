@@ -4,13 +4,12 @@ import { FileSpreadsheet, FileText, RotateCcw, Settings } from 'lucide-react';
 import ValueFilter from './ValueFilter';
 import ColumnsFilter from './ColumnsFilter';
 import DateRangeFilter from './DateRangeFilter';
-import AdsCostControl from './AdsCostControl';
 import IconButton from './IconButton';
 
 // The dashboard's filters and actions, as one inline group — DashboardToolbar
 // shows it at the end of its row, after the Market Place / upload controls
 // (on every tab): the Columns dropdown (this page's columns, hidden for now
-// only — ColumnsFilter), the Account Names filter, Date, Excel, Ads and PDF. Saved
+// only — ColumnsFilter), the Account Names filter, Date, Excel and PDF. Saved
 // rows are deleted in Position Settings › Orders, not here. The table's page
 // limit + Prev/Next sit in its own footer.
 //
@@ -31,8 +30,6 @@ export default function DashboardHeaderBar({
   onCompanyChange,
   dateRange,
   onDateChange,
-  ads,
-  onAdsChange,
   updating,
   hasData,
   actionsDisabled = false,
@@ -53,7 +50,6 @@ export default function DashboardHeaderBar({
       <DateRangeFilter value={dateRange} onChange={onDateChange} />
       {/* <IconButton icon={RotateCcw} label="Reset" title="Reset filters" tone="ghost" onClick={onReset} /> */}
       <IconButton icon={FileSpreadsheet} label="Excel" title="Download this tab to Excel — an Overview tab gets a sheet per level (only the columns shown)" onClick={onExportExcel} disabled={!hasData || actionsDisabled} />
-      <AdsCostControl value={ads} onChange={onAdsChange} />
       <IconButton icon={FileText} label="PDF" title="Download this tab to PDF (only the columns shown)" onClick={onExportPdf} disabled={!hasData || actionsDisabled} />
       {updating && <span className="animate-pulse text-xs font-medium text-muted">Updating…</span>}
     </div>

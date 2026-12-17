@@ -33,7 +33,6 @@ import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
-import { mergeAdsLedger } from '@/lib/profitLoss/adsLedger';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
 import { readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
 import { useSkuCosts } from '@/lib/profitLoss/useSkuCosts';
@@ -58,7 +57,6 @@ import NoMarketplaces from './NoMarketplaces';
 import NoTemplateTabBar from './NoTemplateTabBar';
 import TemplatesLoadError from './TemplatesLoadError';
 import UploadProgress, { SavingRowsLine } from './UploadProgress';
-import AdsLedgerNotice from './AdsLedgerNotice';
 import TitleCardDrillBar from './TitleCardDrillBar';
 import { TitleCardLinkContext } from './titleCardLink';
 import MissingCostNotice from './MissingCostNotice';
@@ -67,7 +65,6 @@ const MergedCommonHeadersTable = dynamic(() => import('./MergedCommonHeadersTabl
 const NextLevelSheetDebugger = dynamic(() => import('@/components/templateSettings/NextLevelSheetDebugger'));
 
 const DEFAULT_RANGE = { preset: '1m', ...rangeForPreset('1m') }; // the dashboard opens (and Reset returns) to the last 1 month
-const DEFAULT_ADS = { mode: 'percent', value: 0 };
 const emptyResolved = { headers: [], tableRows: [], titleCardValues: {}, graphSeries: {}, overviews: {}, aggregate: {}, companyOptions: [], rowCount: 0, platforms: [] };
 const EMPTY_ROWS = [];
 const NO_COLUMNS = [];
@@ -155,18 +152,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
 
   // ── filters (pending vs applied) ────────────────────────────────────────
   // dateRange is a "getting data" bound — Download PDF/Excel ignores it (see
-  // resolveEverything below) but still respects company/platform. All three (plus
-  // ads) feed resolveTemplate directly, in-browser (see `resolved` below) —
+  // resolveEverything below) but still respects company/platform. All three feed
+  // resolveTemplate directly, in-browser (see `resolved` below) —
   // there's no server round-trip left to protect, so nothing here caps how
   // many rows feed the calculation anymore; every saved row is always in
   // play. Column sort/search/pagination of the RESULT stays entirely inside
   // DetailsTable, which never re-fetches or re-resolves anything.
-  const [pending, setPending] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', ads: DEFAULT_ADS });
-  const [applied, setApplied] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', ads: DEFAULT_ADS });
+  const [pending, setPending] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all' });
+  const [applied, setApplied] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all' });
   const dirty = JSON.stringify(pending) !== JSON.stringify(applied);
 
   // No "Apply" button — every change above debounces into effect on its own
-  // after a short pause, so picking a date/company or typing an ads value
+  // after a short pause, so picking a date or company
   // doesn't recompute the whole dashboard on every keystroke. resetFilters
   // (below) sets `applied` directly for an instant reset, bypassing this.
   // `applied` is only replaced when something in it really differs: a new
@@ -186,13 +183,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     layout,
     dropLegacySkuCosts,
     extractedData, onExtractedDataChange,
-    adsLedger, onAdsLedgerChange,
   } = useDashboardSettings({
-    ads: pending.ads,
     dateRange: pending.dateRange,
     addToast,
     onLoadedPreferences: (p) => {
-      if (p.adsMode) setPending((s) => ({ ...s, ads: { mode: p.adsMode, value: p.adsValue ?? 0 } }));
       // The saved defaultDatePreset is NOT put back: it is just whatever was
       // picked when settings last saved, and it only ever reached the Date
       // button, not the filter applied — the button read "7 Days" over a
@@ -684,7 +678,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const tableView = useMemo(() => (tableKey ? JSON.parse(tableKey) : null), [tableKey]);
 
   const viewOptions = useMemo(() => ({
-    ads: applied.ads,
     dateFrom: applied.dateRange.from,
     dateTo: applied.dateRange.to,
     platform: applied.platform,
@@ -693,10 +686,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     rowKeyIds: tableView ? tableView.rowKeyIds : [],
     // The open normal tab's headers — only they are worked out for its rows.
     tableHeaderIds: tableView ? tableView.ids : null,
-    // The Payment sheets' ads spend — the worker shares it onto ad orders
-    // (lib/profitLoss/adsLedger.js) before anything is filtered.
-    adsLedger,
-  }), [applied, overviewHeaderIds, tableView, adsLedger]);
+  }), [applied, overviewHeaderIds, tableView]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
@@ -713,13 +703,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }), [config, canonicalRows, reviewedRows, reviewInFormulas, skuCosts, viewOptions, activeTabId, viewParts, showTransactions]);
   const computed = useCalculation(calculations, 'view', viewInput, EMPTY_VIEW, !merged.pending && !merged.error);
   const { resolved } = computed.value;
-  // Above the table: the ads spend shared out, and orders with no Product Cost.
-  const adsNotice = (
-    <>
-      <AdsLedgerNotice info={computed.value.adsInfo || null} />
-      <MissingCostNotice info={computed.value.costInfo || null} />
-    </>
-  );
+  // Above the table: orders with no Product Cost.
+  const costNotice = <MissingCostNotice info={computed.value.costInfo || null} />;
   // The worker sends Transactions back column by column (packedRows.js).
   const transactionResolved = useMemo(() => unpackRows(computed.value.transactionResolved), [computed.value]);
   // The Transactions rows with this session's Review picks swapped in.
@@ -923,7 +908,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       // already-known to this table just gets its updated_at bumped.
       if (loggedIn) saveCompany({ marketplace: marketplaceName, brand }).catch(() => {});
       const added = [];
-      const newAds = []; // the files' "Ads Cost" tab entries (adsLedger.js)
       for (const [fileIndex, file] of [...files].entries()) {
         if (fileIndex) {
           setUploadStage((s) => s && { ...s, fileIndex, fileName: file.name });
@@ -952,7 +936,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           addToast(file.name + ': missing columns: ' + res.missing.join(', '), 'error');
           continue;
         }
-        if (Array.isArray(res.adsLedger)) newAds.push(...res.adsLedger);
         const fileId = crypto.randomUUID();
         for (const part of res.parts) {
           added.push({
@@ -998,14 +981,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           }),
           ...priced,
         ]);
-        // The Payment sheet's ads spend joins the account's saved ledger (a
-        // day + campaign uploaded again replaces, never doubles).
-        if (newAds.length) onAdsLedgerChange(mergeAdsLedger(adsLedger, newAds, tag.company));
         const sheets = added.length > files.length ? ` from ${added.length} sheets` : '';
         const coins = coinsUsed ? ` · ${coinsUsed} coin${coinsUsed === 1 ? '' : 's'} used` : '';
-        const adsTotal = newAds.reduce((s, e) => s + (Number(e.total) || 0), 0);
-        const adsNote = newAds.length ? ` · ads cost ₹${adsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${newAds.length} ad charge${newAds.length === 1 ? '' : 's'})` : '';
-        addToast(fresh.length ? `Loaded ${fresh.length} rows${sheets}${adsNote}${coins}` : 'File loaded but no rows matched — check the sheet', fresh.length ? 'success' : 'error');
+        addToast(fresh.length ? `Loaded ${fresh.length} rows${sheets}${coins}` : 'File loaded but no rows matched — check the sheet', fresh.length ? 'success' : 'error');
         fitDateRangeTo(fresh);
         landed = fresh.length > 0;
       }
@@ -1015,7 +993,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       // went in (every file was turned down — the toasts say why): no window.
       setUploadStage((s) => (s && landed ? { ...s, step: loggedIn ? 'saving' : 'done' } : null));
     }
-  }, [addToast, config, writeConfig, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader, adsLedger, onAdsLedgerChange]);
+  }, [addToast, config, writeConfig, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader]);
 
   // The window closes by itself a moment after its last step is done — a
   // failed save keeps it open (it offers Try again), and so does one still
@@ -1089,7 +1067,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }, [canonicalRows, skuCosts, addToast, sizeHeader, config]);
 
   const resetFilters = () => {
-    const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', ads: DEFAULT_ADS };
+    const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all' };
     setPending(fresh);
     setApplied(fresh);
   };
@@ -1249,8 +1227,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       platforms: resolved.platforms,
       dateFrom: applied.dateRange.from || null,
       dateTo: applied.dateRange.to || null,
-      adsMode: applied.ads.mode,
-      adsValue: applied.ads.value,
+      // The hub's history record still has these fields — no ads any more.
+      adsMode: 'percent',
+      adsValue: 0,
       rowCount: canonicalRows.length,
       summary: showTransactions ? {} : Object.fromEntries((viewParts?.titleCards || []).map((id) => {
         const c = (config.titleCards || []).find((x) => x.id === id);
@@ -1350,8 +1329,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               onCompanyChange={(company) => setPending((s) => ({ ...s, company }))}
               dateRange={pending.dateRange}
               onDateChange={(dr) => setPending((s) => ({ ...s, dateRange: dr }))}
-              ads={pending.ads}
-              onAdsChange={(ads) => setPending((s) => ({ ...s, ads }))}
               updating={dirty || calculating || exporting}
               actionsDisabled={busy || restoring || !!restoreError || calculating || !!calculationError || exporting}
               hasData={hasData}
@@ -1431,7 +1408,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                   One row per Order-Id{transactionIdHeader ? ' + Transaction-Id' : ''} — every mapped header at its own raw value, not summed across a SKU&rsquo;s whole history.
                 </p>
                 {savedLoadingBar}
-                {adsNotice}
+                {costNotice}
                 <DetailsTable
                   columns={withoutHidden(transactionHeaders, hiddenColumnIds, 1)}
                   rows={transactionRows}
@@ -1457,7 +1434,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 hiddenColumnIds={hiddenColumnIds}
                 review={orderIdHeader ? { onChangeMany: onReviewManyChange } : null}
                 expandSlot={headerLeadSlot}
-                aboveTable={<>{savedLoadingBar}{adsNotice}</>}
+                aboveTable={<>{savedLoadingBar}{costNotice}</>}
                 fillHeight
               />
             ) : (
@@ -1477,7 +1454,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 myDetailsInline={false}
                 allHeaders
                 fillHeight
-                aboveTable={<>{savedLoadingBar}{adsNotice}</>}
+                aboveTable={<>{savedLoadingBar}{costNotice}</>}
                 loadChildren={loadRowChildren}
               />
             )}

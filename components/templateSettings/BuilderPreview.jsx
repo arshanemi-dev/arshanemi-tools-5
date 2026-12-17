@@ -148,7 +148,7 @@ export default function BuilderPreview({ config, highlight = null }) {
   );
   const resolved = useMemo(() => {
     try {
-      return resolveTemplate(config, { canonicalRows, ads: { mode: 'percent', value: 5 }, overviewHeaderIds });
+      return resolveTemplate(config, { canonicalRows, overviewHeaderIds });
     } catch {
       return null;
     }

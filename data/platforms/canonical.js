@@ -244,7 +244,6 @@ export const SKU_COLUMNS = [
   { key: 'returnPct', label: 'Return %', type: 'pct' },
   { key: 'cogs', label: 'COGS', type: 'money' },
   { key: 'bankStatement', label: 'Bank Statement', type: 'money', signed: true },
-  { key: 'adsCost', label: 'Ads Cost', type: 'money' },
   { key: 'deliveredQty', label: 'Deliver', type: 'int' },
   { key: 'returnQty', label: 'Return', type: 'int' },
   { key: 'rtoQty', label: 'RTO', type: 'int' },
@@ -258,7 +257,6 @@ export function emptySummary() {
     return: { count: 0, value: 0 },
     canceled: { count: 0, value: 0 },
     rto: { count: 0, value: 0 },
-    ads: { pct: 0, value: 0 },
     profitLoss: { count: 0, value: 0 },
     cogs: { count: 0, value: 0 },
   };

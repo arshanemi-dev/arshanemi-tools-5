@@ -192,9 +192,7 @@ function AddEditModal({ open, marketplaces = [], initial = null, saving, onSave,
 // ---------------------------------------------------------------------------
 // `actionsSlot` = the page header's button area (PositionSettingsPage) —
 // Add Account goes there, top right, instead of in a header of its own.
-// `onDeleted(company)` = an account and its data are gone (PositionSettingsPage
-//   → useDashboardSettings forgetAccount).
-export default function AccountNamesSection({ marketplaces = [], actionsSlot = null, onDeleted = null }) {
+export default function AccountNamesSection({ marketplaces = [], actionsSlot = null }) {
   const { addToast } = useToast();
 
   const [companies, setCompanies] = useState([]);
@@ -277,9 +275,8 @@ export default function AccountNamesSection({ marketplaces = [], actionsSlot = n
   // Delete
   // ------------------------------------------------------------------
   // The hub deletes the account and everything saved under it (its rows,
-  // its Account Name SKU costs, its ads lines); this page's settings copy
-  // drops the ads lines too (`onDeleted`), so a later Save can't put them
-  // back. 404 = it was already deleted elsewhere — its data with it.
+  // its Account Name SKU costs, any ads lines saved before ads were removed).
+  // 404 = it was already deleted elsewhere — its data with it.
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -290,8 +287,6 @@ export default function AccountNamesSection({ marketplaces = [], actionsSlot = n
         return;
       }
       setCompanies((prev) => prev.filter((c) => c.id !== deleteTarget.id));
-      const sharedWith = res.data?.sharedWith;
-      if (!sharedWith) onDeleted?.(deleteTarget.company);
       addToast(deletedMessage(deleteTarget.company, res), 'success');
       setDeleteTarget(null);
     } catch {

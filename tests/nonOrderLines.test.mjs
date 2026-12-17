@@ -87,9 +87,10 @@ test('a sheet the template reads no money from brings no lines, as before', () =
   assert.equal(rowsOf(ingest([orderIdH, txnH, settleOrdersOnly]), 'Ads').length, 0);
 });
 
-test('the Meesho Payment file\'s ads tab is not kept — its cost is shared out onto the orders', () => {
+test('the Meesho Payment file\'s ads tab is a sheet like any other — its money read is kept as its own lines (no ads shared onto orders since 2026-12-17)', () => {
   const res = ingest([orderIdH, txnH, { ...settleBoth, mappedFrom: mapped(['Orders', 'Bank Settlement Value (Rs.)'], ['Ads Cost', 'Settlement Value (Rs.)']) }], { company: 'Meesho_B', adsSheet: 'Ads Cost' });
-  assert.equal(rowsOf(res, 'Ads Cost').length, 0);
+  assert.ok(rowsOf(res, 'Ads Cost').length > 0);
+  assert.ok(rowsOf(res, 'Ads Cost').every(isNonOrderRow));
 });
 
 test('a non-order line reads its money, a blank Order-Id, and is saved under its own id', () => {

@@ -11,9 +11,9 @@ test('Position Settings Save: layout + ticks only — no snapshot, no headers, n
   assert.deepEqual(body, { preferences: { layout: { tabs: [1] }, myDetails: { t: ['h'] }, myDetailsBase: { t: ['h'] } } });
 });
 
-test('the dashboard\'s ads / date choice rides along; a snapshot save sends just the snapshot', () => {
-  const body = partialSettingsBody({ extractedData: { S1: { h: 1 } } }, { ads: { mode: 'pct', value: 5 }, dateRange: { preset: 'last30' } });
-  assert.deepEqual(body.preferences, { adsMode: 'pct', adsValue: 5, defaultDatePreset: 'last30', extractedData: { S1: { h: 1 } } });
+test('the dashboard\'s date choice rides along (no ads any more); a snapshot save sends just the snapshot', () => {
+  const body = partialSettingsBody({ extractedData: { S1: { h: 1 } }, adsLedger: [{ x: 1 }] }, { ads: { mode: 'pct', value: 5 }, dateRange: { preset: 'last30' } });
+  assert.deepEqual(body.preferences, { defaultDatePreset: 'last30', extractedData: { S1: { h: 1 } } });
   assert.equal('headers' in body, false);
 });
 

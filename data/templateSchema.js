@@ -37,7 +37,7 @@ export const MAX_CARDS_PER_ROW = 99;
 // Scalar tokens the resolver injects into every formula scope (row + aggregate)
 // on top of the template's own headers — see data/defaultHeaders.js
 // AGGREGATE_BUILTINS. Kept here too so validateGlobalConfig accepts them as refs.
-export const AGGREGATE_BUILTIN_NAMES = ['Ads %', 'SKU Count', 'Settled SKU Count', 'Row Count'];
+export const AGGREGATE_BUILTIN_NAMES = ['SKU Count', 'Settled SKU Count', 'Row Count'];
 
 // ── reserved global headers ─────────────────────────────────────────────────
 // Every marketplace must map both to a sheet column before it can be

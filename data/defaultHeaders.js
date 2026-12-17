@@ -8,16 +8,15 @@
 // [brackets], same as before.
 
 export const DEFAULT_HEADERS = [
-  // ── the 14 columns from the reference dashboard table (showInTable) ──
+  // ── the 13 columns from the reference dashboard table (showInTable) ──
   { id: 'hdr_sku',            name: 'Sku Name',       type: 'text',   primitive: 'sku',            format: 'text',  showInTable: true },
   { id: 'hdr_total_order',    name: 'Total Order',    type: 'number', primitive: 'totalOrderQty',  format: 'int',   showInTable: true },
   { id: 'hdr_settle_order',   name: 'Settle Order',   type: 'number', primitive: 'settleOrderQty', format: 'int',   showInTable: true },
   { id: 'hdr_product_cost',   name: 'Product Cost',   type: 'number', primitive: 'productCost',    format: 'money', showInTable: true },
-  { id: 'hdr_pl',             name: 'Profit/Loss',    type: 'number', primitive: 'profitLoss',     format: 'money', signed: true, showInTable: true, note: 'Settlement − Product Cost − Ads Cost' },
+  { id: 'hdr_pl',             name: 'Profit/Loss',    type: 'number', primitive: 'profitLoss',     format: 'money', signed: true, showInTable: true, note: 'Settlement − Product Cost' },
   { id: 'hdr_return_pct',     name: 'Return %',       type: 'number', primitive: 'returnPct',      format: 'pct',   showInTable: true },
   { id: 'hdr_cogs',           name: 'COGS',           type: 'number', primitive: 'cogs',           format: 'money', showInTable: true },
   { id: 'hdr_bank_statement', name: 'Bank Statement', type: 'number', primitive: 'bankStatement',  format: 'money', signed: true, showInTable: true },
-  { id: 'hdr_ads_cost',       name: 'Ads Cost',       type: 'number', primitive: 'adsCost',        format: 'money', showInTable: true },
   { id: 'hdr_deliver',        name: 'Deliver',        type: 'number', primitive: 'deliveredQty',   format: 'int',   showInTable: true },
   { id: 'hdr_return',         name: 'Return',         type: 'number', primitive: 'returnQty',      format: 'int',   showInTable: true },
   { id: 'hdr_rto',            name: 'RTO',            type: 'number', primitive: 'rtoQty',         format: 'int',   showInTable: true },
@@ -35,7 +34,6 @@ export const DEFAULT_HEADERS = [
 // Scalar tokens injected into the AGGREGATE evaluation scope only (title
 // cards, graph series, overview) — not per-row. resolveTemplate computes them.
 export const AGGREGATE_BUILTINS = {
-  'Ads %': 'adsPct',           // the ads percentage used for the run
   'SKU Count': 'skuCount',     // distinct groupBy keys in the filtered set
   'Settled SKU Count': 'settledSkuCount',
   'Row Count': 'rowCount',     // canonical rows in the filtered set
