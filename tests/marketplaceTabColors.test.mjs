@@ -22,7 +22,7 @@ test('only the marketplace tabs are coloured, and the Apply then has nothing lef
   };
   assert.equal(marketplaceTabColorsPlan(config).steps.length, 3);
   const next = withMarketplaceTabColors(config);
-  assert.deepEqual(next.overviewTabs[0].headerColors, { a: { bgColor: '#facc15', textColor: '' }, b: { bgColor: '#ff0000', textColor: '' }, c: { bgColor: '#f97316', textColor: '' } });
+  assert.deepEqual(next.overviewTabs[0].headerColors, { a: { bgColor: '#facc15', textColor: '' }, b: { bgColor: '#ff6b6b', textColor: '' }, c: { bgColor: '#f97316', textColor: '' } });
   assert.equal(next.overviewTabs[1].headerColors, undefined);
   assert.equal(marketplaceTabColorsPlan(next), null);
 });

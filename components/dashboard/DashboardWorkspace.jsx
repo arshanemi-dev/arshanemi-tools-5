@@ -65,6 +65,8 @@ const MergedCommonHeadersTable = dynamic(() => import('./MergedCommonHeadersTabl
 const NextLevelSheetDebugger = dynamic(() => import('@/components/templateSettings/NextLevelSheetDebugger'));
 
 const DEFAULT_RANGE = { preset: '1m', ...rangeForPreset('1m') }; // the dashboard opens (and Reset returns) to the last 1 month
+// The tabs that show no date switch / NEFT button (plainDatesTab, below).
+const PLAIN_DATE_TABS = /upload|low settlement|pending settlement|banking/i;
 // The picked date range in words for the dashboard's alerts —
 // "01/11/2026 – 30/11/2026", "from 01/11/2026", "all dates".
 const dmy = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
@@ -688,18 +690,27 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }, [config, layout, activeTabId, myColumnsFor]);
   const tableView = useMemo(() => (tableKey ? JSON.parse(tableKey) : null), [tableKey]);
 
+  // Tabs with no date switch and no NEFT Wise Deductions button (asked for
+  // on 2026-12-18 — by name, like the NEFT button finds its tab): Upload,
+  // (Claim &) Low Settlement, Pending Settlement, Banking. They always work
+  // Settlement Date Wise — a switch they don't show never changes them.
+  const plainDatesTab = useMemo(() => {
+    const tab = [...(config.tabs || []), ...(config.overviewTabs || [])].find((t) => t.id === activeTabId);
+    return !!tab && PLAIN_DATE_TABS.test(String(tab.name || ''));
+  }, [config.tabs, config.overviewTabs, activeTabId]);
+
   const viewOptions = useMemo(() => ({
     dateFrom: applied.dateRange.from,
     dateTo: applied.dateRange.to,
     platform: applied.platform,
     company: applied.company,
     // Settlement / Order Date Wise (resolveTemplate.js rowDateReader).
-    dateBasis: applied.dateBasis,
+    dateBasis: plainDatesTab ? DATE_BASIS.settlement : applied.dateBasis,
     overviewHeaderIds,
     rowKeyIds: tableView ? tableView.rowKeyIds : [],
     // The open normal tab's headers — only they are worked out for its rows.
     tableHeaderIds: tableView ? tableView.ids : null,
-  }), [applied, overviewHeaderIds, tableView]);
+  }), [applied, overviewHeaderIds, tableView, plainDatesTab]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
@@ -1375,9 +1386,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               onOpenHistory={() => setHistoryOpen(true)}
               saveProps={{ buildPayload: buildSavePayload, rowCount: canonicalRows.length, disabled: busy || restoring || !!restoreError || calculating || !!calculationError }}
               leadingSlotRef={setHeaderLeadSlot}
-              quickOpen={hasData && !drillTab ? neftQuickOpen : null}
+              quickOpen={hasData && !drillTab && !plainDatesTab ? neftQuickOpen : null}
               dateBasis={pending.dateBasis}
-              onDateBasisChange={(dateBasis) => {
+              onDateBasisChange={plainDatesTab ? null : (dateBasis) => {
                 // At once, like Show all dates — a switch, nothing to type.
                 setPending((s) => ({ ...s, dateBasis }));
                 setApplied((s) => ({ ...s, dateBasis }));

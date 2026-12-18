@@ -89,7 +89,7 @@ export default function DashboardHeaderBar({
           type="button"
           onClick={quickOpen.onClick}
           title={`Open the ${quickOpen.label} tab — Back returns here`}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-[#ff0000] px-3 text-sm font-medium text-white hover:bg-[#d90000]"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-[#ff6b6b] px-3 text-sm font-medium text-white hover:bg-[#f25555]"
         >
           {quickOpen.label} <ArrowUpRight size={15} />
         </button>
