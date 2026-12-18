@@ -7,11 +7,7 @@ import { validateGlobalConfig } from '@/data/templateSchema';
 import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLoss/pendingSettlementTab';
 import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
-import { redGreenPlan, withRedGreen } from '@/lib/profitLoss/redGreenColors';
-import { copyMeeshoTabPlan, withMeeshoTabCopied } from '@/lib/profitLoss/copyMeeshoTab';
-import { totalMpFeesPlan, withTotalMpFees } from '@/lib/profitLoss/totalMpFees';
-import { hideSubHeadersPlan, withSubHeadersHidden } from '@/lib/profitLoss/hideSubHeaders';
-import { neftLinesPlan, withNeftLinesFixed } from '@/lib/profitLoss/neftLinesFix';
+import { cancelAmountPlan, withCancelAmount } from '@/lib/profitLoss/cancelAmountFix';
 
 // Template Settings › Header — one-time tab changes, each offered while
 // there is something left to do:
@@ -23,11 +19,7 @@ import { neftLinesPlan, withNeftLinesFixed } from '@/lib/profitLoss/neftLinesFix
 const CHANGES = [
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
-  { id: 'redGreen', planOf: redGreenPlan, apply: withRedGreen, text: 'Every red in the template becomes #ff6b6b and every green #16a34a — Title Cards and every tab’s column colours. Orange, yellow, blue and white stay as they are.' },
-  { id: 'copyMeesho', planOf: copyMeeshoTabPlan, apply: withMeeshoTabCopied, text: 'The Flipkart, Myntra and Amazon tabs get everything the Meesho tab has — the same columns in the same order, Title Cards, column colours, Total row and hierarchy. Each keeps its own name, icon and marketplace, so it still shows only its own accounts.' },
-  { id: 'totalMpFees', planOf: totalMpFeesPlan, apply: withTotalMpFees, text: '“MP Fees Order Wise” becomes “Total MP Fees” — the same formulas for every marketplace, on every tab it was on (same colours and Total row), and in every formula and Title Card. The old Total MP Fees (the sheet’s raw fee, which Flipkart’s formula reads) stays as “MP Fees (Sheet)”, hidden.' },
-  { id: 'hideSubs', planOf: hideSubHeadersPlan, apply: withSubHeadersHidden, text: 'Every marketplace sub header (Meesho_…, Flipkart_…, Amazon_…, Myntra_…) is set to Hidden on the dashboard — its Our Header shows the value. Each one can still be switched back to Shown on its row.' },
-  { id: 'neftLines', planOf: neftLinesPlan, apply: withNeftLinesFixed, text: 'Meesho’s Ads Cost lines now take the Transaction-Id paid on their Deduction Date. So they count in NEFT: Bank/NEFT Settlement adds NEFT Wise Deductions, the Ads lines get a Deduction Id (their Campaign ID) so the NEFT Wise Deductions tab shows them, and a card that took NEFT Wise Deductions off now adds them (they are already minus).' },
+  { id: 'cancelAmount', planOf: cancelAmountPlan, apply: withCancelAmount, text: 'Cancel Amount from each marketplace’s own file: Flipkart — the Sale Amount (Rs.) of the lines whose Return Type is “Logistics Return”; Meesho — the Supplier Listed Price (Incl. GST + Commission) of the orders whose Reason for Credit Entry is “Cancelled” (a new hidden header “Supplier Listed Price” reads that column). Each replaces the column its Cancel Amount was mapped to.' },
 ];
 
 function TabChange({ draft, change }) {
