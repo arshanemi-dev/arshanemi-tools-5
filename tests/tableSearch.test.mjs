@@ -16,3 +16,11 @@ test('a row matches when every word is in some cell, any order, any case', () =>
   assert.equal(textsMatch(searchWords('1,250'), row), true);
   assert.equal(textsMatch(searchWords('meesho flipkart'), row), false);
 });
+
+test('marks only the matched letters, any case; touching finds join', async () => {
+  const { markParts } = await import('../lib/profitLoss/tableSearch.js');
+  assert.deepEqual(markParts('Meesho_Brand', ['brand']), [{ text: 'Meesho_', hit: false }, { text: 'Brand', hit: true }]);
+  assert.deepEqual(markParts('abcabc', ['bc', 'ca']), [{ text: 'a', hit: false }, { text: 'bcabc', hit: true }]);
+  assert.deepEqual(markParts('Flipkart', ['zz']), [{ text: 'Flipkart', hit: false }]);
+  assert.deepEqual(markParts('Flipkart', []), [{ text: 'Flipkart', hit: false }]);
+});

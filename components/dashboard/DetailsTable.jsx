@@ -444,7 +444,7 @@ export default function DetailsTable({
                   const neg = col.signed && Number(t?.raw) < 0;
                   return (
                     <td key={col.key} style={totalTint[col.key]} className={`${TOTAL_VALUE} text-center tabular-nums ${neg ? 'text-[#b91c1c]' : 'text-black'}`}>
-                      <TableText>{t?.display ?? ''}</TableText>
+                      <TableText noMark>{t?.display ?? ''}</TableText>
                     </td>
                   );
                 })}

@@ -340,7 +340,7 @@ export default function OverviewTreeTable({
                   const neg = c.signed && Number(t?.raw) < 0;
                   return (
                     <td key={c.key} style={totalTint[c.key]} className={`${TOTAL_VALUE} text-center tabular-nums ${neg ? 'text-[#b91c1c]' : 'text-black'}`}>
-                      <TableText>{t?.display ?? ''}</TableText>
+                      <TableText noMark>{t?.display ?? ''}</TableText>
                     </td>
                   );
                 })}
