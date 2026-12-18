@@ -12,6 +12,8 @@ import useCostFill from './useCostFill';
 import useFillHeight from './useFillHeight';
 import useHeldOrder from './useHeldOrder';
 import { HL_CELL, HL_HEAD, isHighlighted, usePreviewHighlight } from './previewHighlight';
+import { useTableSearch } from './TableSearchContext';
+import { searchWords, textsMatch } from '@/lib/profitLoss/tableSearch';
 import { activeFilters, cellNumber, cellPasses, cellText, columnOptions, columnRange, isNumberHeader } from '@/lib/profitLoss/columnFilter';
 import { boxCost, boxHint, costCellKey, costFieldOf, fileRateOf, isRealSku, isTextCostField, rowCostKey, sameTyped } from '@/lib/profitLoss/skuCosts';
 import { tableTotals } from '@/lib/profitLoss/tableTotals';
@@ -222,9 +224,16 @@ export default function DetailsTable({
   const optionsFor = (key) => columnOptions(rows.filter((r) => passes(r, key)), (r) => cellText(r.cells[key]), (r) => r.cells[key]?.raw);
   const rangeFor = (key) => columnRange(rows.filter((r) => passes(r, key)), (r) => cellNumber(r.cells[key]));
 
+  // The dashboard's search box (TableSearchBox): every word in some shown cell.
+  const search = useTableSearch();
+  const words = useMemo(() => searchWords(search), [search]);
+  const [seenSearch, setSeenSearch] = useState(search);
+  if (search !== seenSearch) { setSeenSearch(search); setPage(1); } // a new search starts on page 1
+
   const fresh = useMemo(() => {
-    let out = applied.length
-      ? rows.filter((r) => applied.every(([key, f]) => cellPasses(f, r.cells[key])))
+    const ids = colKeys.split('\u0000');
+    let out = applied.length || words.length
+      ? rows.filter((r) => applied.every(([key, f]) => cellPasses(f, r.cells[key])) && textsMatch(words, ids.map((id) => cellText(r.cells[id]))))
       : rows;
     // Column by column (hierarchyComparator): the sorted one, then the
     // uniqueness hierarchy (rowIdentity.js) — Account Name → SKU → Size →
@@ -238,7 +247,7 @@ export default function DetailsTable({
       out = [...out].sort(cmp);
     }
     return out;
-  }, [rows, applied, sortKey, sortDir, colKeys]);
+  }, [rows, applied, words, sortKey, sortDir, colKeys]);
   const order = useHeldOrder(rows, fresh);
   const view = order.view;
   // A sort or filter the user picks is a new order — the held one goes.

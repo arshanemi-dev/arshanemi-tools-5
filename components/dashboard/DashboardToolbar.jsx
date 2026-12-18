@@ -42,6 +42,9 @@ export default function DashboardToolbar({
   busy,
   showUploads = true,
   filters = null,
+  // The search box (TableSearchBox) — at the left: after the upload buttons
+  // on the upload tab, first on every other tab.
+  search = null,
 }) {
   const uploadsReady = !!brand;
   return (
@@ -89,6 +92,8 @@ export default function DashboardToolbar({
             />
           </>
         )}
+
+        {search && <div className={`flex min-w-[14rem] flex-1 ${showUploads ? 'ml-1' : ''}`}>{search}</div>}
 
         {filters && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{filters}</div>}
       </div>

@@ -50,6 +50,8 @@ import FreeTierLimitModal from '@/components/billing/FreeTierLimitModal';
 import DashboardTabBar from './DashboardTabBar';
 import DashboardToolbar from './DashboardToolbar';
 import DashboardHeaderBar from './DashboardHeaderBar';
+import TableSearchBox from './TableSearchBox';
+import { TableSearchContext } from './TableSearchContext';
 import TabView from './TabView';
 import OverviewTab from './OverviewTab';
 import DetailsTable from './DetailsTable';
@@ -171,6 +173,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // many rows feed the calculation anymore; every saved row is always in
   // play. Column sort/search/pagination of the RESULT stays entirely inside
   // DetailsTable, which never re-fetches or re-resolves anything.
+  // The search box over every table (TableSearchBox) — kept when the tab
+  // changes, so one search works across all tabs.
+  const [tableSearch, setTableSearch] = useState('');
   const [pending, setPending] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement });
   const [applied, setApplied] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement });
   const dirty = JSON.stringify(pending) !== JSON.stringify(applied);
@@ -1367,6 +1372,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           hasData={hasData}
           busy={busy || restoring || !!restoreError || merged.pending || !!merged.error}
           showUploads={!uploadTab || activeTabId === uploadTab.id}
+          search={<TableSearchBox value={tableSearch} onChange={setTableSearch} />}
           filters={(
             <DashboardHeaderBar
               title={activePageName}
@@ -1464,6 +1470,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               The header bar's "Updating…" says it is working (exports /
               uploads / save stay disabled above until it is done). Only a
               failed calculation or load locks the table. */}
+          <TableSearchContext.Provider value={tableSearch}>
           <div aria-busy={calculating || restoring} inert={!!calculationError || !!restoreError || undefined} className="mt-2 flex flex-1 flex-col">
             {/* Even with nothing uploaded yet, the active tab's title cards /
                 graphs / table headers render from the template config in
@@ -1526,6 +1533,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               />
             )}
           </div>
+          </TableSearchContext.Provider>
 
           {/* The two diagnostic screens below are development-only — a
               production build hides both (lib/debugTools.js). */}

@@ -12,6 +12,8 @@ import useCostFill from './useCostFill';
 import useFillHeight from './useFillHeight';
 import useHeldOrder from './useHeldOrder';
 import { levelStyle } from './overviewLevelStyles';
+import { useTableSearch } from './TableSearchContext';
+import { searchWords, textsMatch } from '@/lib/profitLoss/tableSearch';
 import { HL_CELL, HL_HEAD, isHighlighted, usePreviewHighlight } from './previewHighlight';
 import { BLANK_VALUE, OVERVIEW_LEVEL_INDENT_PX, TREE_COL, ancestorKeys, filterTree, firstColumnSort, flattenTree, indexPathOf, sortTree } from '@/lib/profitLoss/overviewTree';
 import { activeFilters, cellNumber, cellPasses, cellText, columnOptions, columnRange, isNumberHeader } from '@/lib/profitLoss/columnFilter';
@@ -102,12 +104,22 @@ export default function OverviewTreeTable({
   // Only the filters of columns that are on screen count.
   const colKeys = [TREE_COL, ...columns.map((h) => h.id)].join('\u0000');
   const applied = useMemo(() => activeFilters(filters, colKeys.split('\u0000')), [filters, colKeys]);
-  const filtering = applied.length > 0;
+  // The dashboard's search box (TableSearchBox): a row stays when every word
+  // is in one of its shown cells (its level value too) — with the rows
+  // above it, opened so it can be seen.
+  const search = useTableSearch();
+  const words = useMemo(() => searchWords(search), [search]);
+  const [seenSearch, setSeenSearch] = useState(search);
+  if (search !== seenSearch) { setSeenSearch(search); setPage(1); } // a new search starts on page 1
+  const filtering = applied.length > 0 || words.length > 0;
   const fresh = useMemo(() => {
-    const kept = applied.length ? filterTree(tree, (n) => applied.every(([k, f]) => cellPasses(f, nodeCell(n, k)))) : tree;
+    const ids = colKeys.split('\u0000');
+    const kept = applied.length || words.length
+      ? filterTree(tree, (n) => applied.every(([k, f]) => cellPasses(f, nodeCell(n, k))) && textsMatch(words, ids.map((k) => cellText(nodeCell(n, k)))))
+      : tree;
     // Column by column: the sorted one, then every other in table order.
     return sortTree(kept, { key: sortKey, dir: sortDir }, colKeys.split('\u0000'));
-  }, [tree, applied, sortKey, sortDir, colKeys]);
+  }, [tree, applied, words, sortKey, sortDir, colKeys]);
   const order = useHeldOrder(tree, fresh, true);
   const view = order.view;
   const startFill = useCostFill(onCostFill && ((field, skus, text) => { order.hold(); onCostFill(field, skus, text); })); // Excel's fill handle on the SKU rows' cost boxes — parent rows are skipped
