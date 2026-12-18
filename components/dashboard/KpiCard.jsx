@@ -69,7 +69,7 @@ export default function KpiCard({
         )}
       </div>
       {/* A minus on a coloured card sits on a white chip, so red still reads on a red or green card. */}
-      <div className={`text-[1.5rem] font-bold leading-tight tracking-tight [text-shadow:0_1px_1px_rgb(0_0_0/0.12)] ${neg ? (ownBg ? '' : 'text-neg') : ownText ? '' : 'text-foreground'}`}>
+      <div className={`text-[1.2rem] font-normal leading-tight tracking-tight [text-shadow:0_1px_1px_rgb(0_0_0/0.12)] ${neg ? (ownBg ? '' : 'text-neg') : ownText ? '' : 'text-foreground'}`}>
         {neg && ownBg
           ? <span className="rounded-lg bg-white/90 px-1.5 text-neg [text-shadow:none]">{prefix}{mainDisplay}</span>
           : <>{prefix}{mainDisplay === '' || mainDisplay == null ? '0' : mainDisplay}</>}
