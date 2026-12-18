@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight, FileSpreadsheet, FileText, RotateCcw, Settings } from 'lucide-react';
+import { ArrowUpRight, FileSpreadsheet, FileText, Loader2, RotateCcw, Settings } from 'lucide-react';
 import ValueFilter from './ValueFilter';
 import ColumnsFilter from './ColumnsFilter';
 import DateRangeFilter from './DateRangeFilter';
@@ -51,9 +51,18 @@ export default function DashboardHeaderBar({
       {/* <h1 className="text-2xl font-bold tracking-tight text-foreground">.</h1> */}
       {/* The open tab's own controls go here, before the filters (an Overview
           tab's Open all / Close all — OverviewTab portals them in). */}
+      {/* Updating… first, so it is seen at once and the buttons don't move
+          when it comes and goes (it keeps its place, just invisible). */}
+      <span
+        role="status"
+        aria-live="polite"
+        className={`inline-flex h-9 shrink-0 items-center gap-1.5 text-sm font-medium text-muted ${updating ? '' : 'invisible'}`}
+      >
+        <Loader2 size={15} className={updating ? 'animate-spin' : ''} /> Updating…
+      </span>
       {leadingSlotRef && <div ref={leadingSlotRef} className="contents" />}
       {onDateBasisChange && (
-        <div role="radiogroup" aria-label="Dates" className="inline-flex shrink-0 overflow-hidden rounded-full border border-divider bg-card p-0.5 text-[12px] font-medium">
+        <div role="radiogroup" aria-label="Dates" className="inline-flex h-9 shrink-0 items-center overflow-hidden rounded-full border border-divider-light bg-background p-0.5 text-sm font-medium">
           {[
             ['order', 'Order Date Wise', 'Orders by their Order Date; a line with no order (an Ads / NEFT deduction) by its Transaction Duration — a June deduction paid in July stays out of July'],
             ['settlement', 'Settlement Date Wise', 'As before: orders by their Order Date, other lines by the date they were paid'],
@@ -67,7 +76,7 @@ export default function DashboardHeaderBar({
                 aria-checked={on}
                 title={title}
                 onClick={() => !on && onDateBasisChange(value)}
-                className={`rounded-full px-3 py-1 transition-colors ${on ? 'bg-action text-white shadow-sm' : 'text-muted hover:text-foreground'}`}
+                className={`h-full whitespace-nowrap rounded-full px-3 transition-colors ${on ? 'bg-action text-white shadow-sm' : 'text-muted hover:text-foreground'}`}
               >
                 {label}
               </button>
@@ -80,9 +89,9 @@ export default function DashboardHeaderBar({
           type="button"
           onClick={quickOpen.onClick}
           title={`Open the ${quickOpen.label} tab — Back returns here`}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#ff0000] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#d90000]"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-[#ff0000] px-3 text-sm font-medium text-white hover:bg-[#d90000]"
         >
-          {quickOpen.label} <ArrowUpRight size={13} />
+          {quickOpen.label} <ArrowUpRight size={15} />
         </button>
       )}
       {columns && <ColumnsFilter options={columns.options} hidden={columns.hidden} onChange={columns.onChange} />}
@@ -91,7 +100,6 @@ export default function DashboardHeaderBar({
       {/* <IconButton icon={RotateCcw} label="Reset" title="Reset filters" tone="ghost" onClick={onReset} /> */}
       <IconButton icon={FileSpreadsheet} label="Excel" title="Download this tab to Excel — an Overview tab gets a sheet per level (only the columns shown)" onClick={onExportExcel} disabled={!hasData || actionsDisabled} />
       <IconButton icon={FileText} label="PDF" title="Download this tab to PDF (only the columns shown)" onClick={onExportPdf} disabled={!hasData || actionsDisabled} />
-      {updating && <span className="animate-pulse text-xs font-medium text-muted">Updating…</span>}
     </div>
   );
 }

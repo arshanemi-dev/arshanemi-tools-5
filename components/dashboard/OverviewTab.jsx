@@ -150,24 +150,24 @@ export default function OverviewTab({ config, tab, resolved, hiddenColumnIds = n
   // before the Account Names filter (`expandSlot`); in Template Settings'
   // preview, above the table.
   const expandButtons = levels.length > 1 && allParentKeys.length > 0 && (
-    <div className="inline-flex shrink-0 overflow-hidden rounded-full border border-divider bg-card text-[12px] font-medium">
+    <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-full border border-divider-light bg-background text-sm font-medium">
       <button
         type="button"
         onClick={openAll}
         disabled={allOpen}
         title="Open every level"
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-muted hover:bg-card-hover hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap px-3 text-muted hover:bg-card-hover hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
       >
-        <ChevronsUpDown size={13} /> Open all
+        <ChevronsUpDown size={15} /> Open all
       </button>
       <button
         type="button"
         onClick={closeAll}
         disabled={noneOpen}
         title="Close everything back to the top level"
-        className="inline-flex items-center gap-1.5 border-l border-divider px-3 py-1.5 text-muted hover:bg-card-hover hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap border-l border-divider-light px-3 text-muted hover:bg-card-hover hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
       >
-        <ChevronsDownUp size={13} /> Close all
+        <ChevronsDownUp size={15} /> Close all
       </button>
     </div>
   );

@@ -65,6 +65,17 @@ const MergedCommonHeadersTable = dynamic(() => import('./MergedCommonHeadersTabl
 const NextLevelSheetDebugger = dynamic(() => import('@/components/templateSettings/NextLevelSheetDebugger'));
 
 const DEFAULT_RANGE = { preset: '1m', ...rangeForPreset('1m') }; // the dashboard opens (and Reset returns) to the last 1 month
+// The picked date range in words for the dashboard's alerts —
+// "01/11/2026 – 30/11/2026", "from 01/11/2026", "all dates".
+const dmy = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
+function rangeText(range) {
+  const from = dmy(range?.from);
+  const to = dmy(range?.to);
+  if (from && to) return from === to ? from : `${from} – ${to}`;
+  if (from) return `from ${from}`;
+  if (to) return `up to ${to}`;
+  return 'all dates';
+}
 const emptyResolved = { headers: [], tableRows: [], titleCardValues: {}, graphSeries: {}, overviews: {}, aggregate: {}, companyOptions: [], rowCount: 0, platforms: [] };
 const EMPTY_ROWS = [];
 const NO_COLUMNS = [];
@@ -1405,7 +1416,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 {(() => {
                   const mp = resolved.tabMarketplace;
                   const n = mp ? mp.rowCount : canonicalRows.length;
-                  return `${n}${mp ? ` ${mp.name}` : ''} row${n === 1 ? '' : 's'} uploaded, but none fall in the selected date range.`;
+                  return `${n}${mp ? ` ${mp.name}` : ''} row${n === 1 ? '' : 's'} uploaded, but none fall in the selected date range (${rangeText(applied.dateRange)}, ${applied.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}).`;
                 })()}
               </span>
               <button
