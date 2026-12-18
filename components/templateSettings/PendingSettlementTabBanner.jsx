@@ -7,6 +7,7 @@ import { validateGlobalConfig } from '@/data/templateSchema';
 import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLoss/pendingSettlementTab';
 import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
+import { hideSubHeadersPlan, withSubHeadersHidden } from '@/lib/profitLoss/hideSubHeaders';
 import { neftLinesPlan, withNeftLinesFixed } from '@/lib/profitLoss/neftLinesFix';
 
 // Template Settings › Header — one-time tab changes, each offered while
@@ -19,6 +20,7 @@ import { neftLinesPlan, withNeftLinesFixed } from '@/lib/profitLoss/neftLinesFix
 const CHANGES = [
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
+  { id: 'hideSubs', planOf: hideSubHeadersPlan, apply: withSubHeadersHidden, text: 'Every marketplace sub header (Meesho_…, Flipkart_…, Amazon_…, Myntra_…) is set to Hidden on the dashboard — its Our Header shows the value. Each one can still be switched back to Shown on its row.' },
   { id: 'neftLines', planOf: neftLinesPlan, apply: withNeftLinesFixed, text: 'Meesho’s Ads Cost lines now take the Transaction-Id paid on their Deduction Date. So they count in NEFT: Bank/NEFT Settlement adds NEFT Wise Deductions, the Ads lines get a Deduction Id (their Campaign ID) so the NEFT Wise Deductions tab shows them, and a card that took NEFT Wise Deductions off now adds them (they are already minus).' },
 ];
 

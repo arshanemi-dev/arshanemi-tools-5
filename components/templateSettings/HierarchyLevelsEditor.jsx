@@ -3,7 +3,10 @@
 import { AlertTriangle, ArrowDown, ArrowUp, X } from 'lucide-react';
 import { MAX_OVERVIEW_LEVELS } from '@/lib/profitLoss/overviewTree';
 import { levelStyle } from '@/components/dashboard/overviewLevelStyles';
+import { useState } from 'react';
 import SearchSelect from '@/components/dashboard/SearchSelect';
+import { shownHeaderOptions } from '@/lib/profitLoss/headerUsage';
+import OurHeadersSwitch from './OurHeadersSwitch';
 
 // An Overview tab's "Unique Value Hierarchy" — the ordered key headers its
 // pivot nests by (Level 1 → Level N, e.g. Company → Sku → Order Id). Each
@@ -13,8 +16,13 @@ import SearchSelect from '@/components/dashboard/SearchSelect';
 // instead), and an empty list shows red until Level 1 is picked. Picking a
 // header another level already uses swaps the two levels, same as
 // HeaderPickerStrip. `options` = [{ id, name }]; `value` = ordered ids.
-export default function HierarchyLevelsEditor({ options = [], value = [], onChange }) {
-  const byId = new Map(options.map((o) => [o.id, o]));
+export default function HierarchyLevelsEditor({ options: allOptions = [], value = [], onChange }) {
+  // Our Headers only until the "Marketplace headers" switch is on (the
+  // picked levels always show).
+  const [showAll, setShowAll] = useState(false);
+  const extras = allOptions.filter((o) => o.extra).length;
+  const options = shownHeaderOptions(allOptions, showAll, value);
+  const byId = new Map(allOptions.map((o) => [o.id, o]));
   const unused = options.filter((o) => !value.includes(o.id));
   const missing = value.length === 0;
   const canAdd = value.length < MAX_OVERVIEW_LEVELS && unused.length > 0;
@@ -43,7 +51,10 @@ export default function HierarchyLevelsEditor({ options = [], value = [], onChan
     <div className={`rounded-lg border bg-card p-3 ${missing ? 'border-neg/60' : 'border-divider'}`}>
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <span className="text-[13px] font-semibold text-foreground">Unique Value Hierarchy</span>
-        <span className="text-[11px] text-subtle">{value.length}/{MAX_OVERVIEW_LEVELS} levels · min 1</span>
+        <span className="flex items-center gap-3">
+          {extras > 0 && <OurHeadersSwitch on={showAll} onChange={setShowAll} count={extras} />}
+          <span className="text-[11px] text-subtle">{value.length}/{MAX_OVERVIEW_LEVELS} levels · min 1</span>
+        </span>
       </div>
       <p className="mb-2.5 text-[11px] text-subtle">
         Level 1&rsquo;s values become the dashboard&rsquo;s hierarchy sidebar; each next level opens inside the one

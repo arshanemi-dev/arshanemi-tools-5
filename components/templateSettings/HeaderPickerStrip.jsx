@@ -1,6 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import { ChevronDown, Plus, X } from 'lucide-react';
+import { shownHeaderOptions } from '@/lib/profitLoss/headerUsage';
+import OurHeadersSwitch from './OurHeadersSwitch';
 import Popover from '@/components/dashboard/Popover';
 import SearchSelect from '@/components/dashboard/SearchSelect';
 import SearchChecklist from '@/components/dashboard/SearchChecklist';
@@ -19,8 +22,14 @@ import PositionList from './PositionList';
 // replaces this row (the old item returns to the "Add" pool).
 // `options` = every available item ({ id, name }); `selectedIds` = the
 // ordered subset; `onChange(nextIds)`.
-export default function HeaderPickerStrip({ label = 'Header', options = [], selectedIds = [], onChange, disabled = false }) {
-  const byId = new Map(options.map((o) => [o.id, o]));
+// Header options marked `extra` (headerUsage.js headerPickerOptions — a
+// marketplace's own header or a sheet column) are left out until the
+// "Marketplace headers" switch is on; the picked ones always show.
+export default function HeaderPickerStrip({ label = 'Header', options: allOptions = [], selectedIds = [], onChange, disabled = false }) {
+  const [showAll, setShowAll] = useState(false);
+  const extras = allOptions.filter((o) => o.extra).length;
+  const options = shownHeaderOptions(allOptions, showAll, selectedIds);
+  const byId = new Map(allOptions.map((o) => [o.id, o]));
   const unselected = options.filter((o) => !selectedIds.includes(o.id));
 
   const moveTo = (from, to) => {
@@ -79,6 +88,7 @@ export default function HeaderPickerStrip({ label = 'Header', options = [], sele
         />
       )}
 
+      <div className="flex flex-wrap items-center gap-3">
       <Popover
         className="self-start"
         trigger={() => (
@@ -102,6 +112,8 @@ export default function HeaderPickerStrip({ label = 'Header', options = [], sele
           />
         )}
       </Popover>
+      {extras > 0 && <OurHeadersSwitch on={showAll} onChange={setShowAll} count={extras} />}
+      </div>
     </div>
   );
 }

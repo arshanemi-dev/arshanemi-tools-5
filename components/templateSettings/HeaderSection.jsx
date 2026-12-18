@@ -507,6 +507,7 @@ export default function HeaderSection({ draft, activeId: activeIdProp, onActiveI
             query={query}
             sort={sort}
             isHiddenOf={groupsReady ? headerGroups.isHidden : () => false}
+            onToggleHidden={groupsReady ? toggleHidden : null}
             onDelete={setDeleteId}
             onEdit={(id) => setModal({ mode: 'edit', id })}
             activeId={activeId}

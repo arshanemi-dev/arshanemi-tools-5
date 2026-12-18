@@ -23,6 +23,7 @@ import ReadsFromCell, { ReadsChips } from './ReadsFromCell';
 import { columnIndex, withHeaderColumns } from '@/lib/profitLoss/headerColumns';
 import { formulaPickSections } from '@/lib/profitLoss/formulaPicks';
 import { parseFolded, shownGroupRows, toggledFold, withFolds } from '@/lib/profitLoss/foldedRows';
+import { ShowSwitch } from './HeaderMappingTable';
 
 // Header › New — every Our Header with its marketplace headers, in one
 // table edited in place:
@@ -93,9 +94,23 @@ function typeOptionsOf(h) {
 const badgeOf = (h) => (isFixedHeader(h) ? 'fixed' : h.reserved ? 'required' : h.primitive ? 'engine' : '');
 const short = (s, n = 60) => (String(s).length > n ? `${String(s).slice(0, n)}…` : String(s));
 
+// A header's Show / Hide switch on the dashboard, with its word beside it —
+// its own clicks never open the row for editing.
+function HideSwitch({ hidden, onToggle, name }) {
+  return (
+    <span className="inline-flex w-fit items-center gap-1.5" onDoubleClick={(e) => e.stopPropagation()}>
+      <ShowSwitch hidden={hidden} onToggle={onToggle} name={name} />
+      <span className={`text-[11px] ${hidden ? 'text-subtle' : 'text-muted'}`}>{hidden ? 'Hidden' : 'Shown'}</span>
+    </span>
+  );
+}
+
 export default function HeaderMarketplaceTable({
   config, setConfig, marketplaces = [], shownMarketplaceIds = null, query = '', sort, groupFilter = null,
   groupTag = () => '', isHiddenOf = () => false, onDelete, onEdit = null, activeId = null, full = false,
+  // Each Our Header row's Show / Hide switch (asked for on 2026-12-18) —
+  // HeaderSection's toggleHidden; null = no switch.
+  onToggleHidden = null,
 }) {
   const { addToast } = useToast();
   const headers = useMemo(() => config.headers || [], [config.headers]);
@@ -371,8 +386,9 @@ export default function HeaderMarketplaceTable({
           <span className="break-words text-foreground" title="Named automatically — follows the marketplace and the Our Header">{header.name}</span>
           <span className="flex flex-wrap gap-1">
             {header.name !== expected && <Tag tone="warn" title={`Another header is already called “${expected}” — rename that one and this follows`}>name taken</Tag>}
-            {isHiddenOf(header.id) && <Tag title={`Hidden on the dashboard — “${base.name}” shows its value`}>hidden</Tag>}
+            {!onToggleHidden && isHiddenOf(header.id) && <Tag title={`Hidden on the dashboard — “${base.name}” shows its value`}>hidden</Tag>}
           </span>
+          {onToggleHidden && !editing && <HideSwitch hidden={isHiddenOf(header.id)} onToggle={() => onToggleHidden(header.id)} name={header.name} />}
         </span>
       );
     }
@@ -680,6 +696,7 @@ export default function HeaderMarketplaceTable({
               {isFolded ? <ChevronRight size={12} /> : <ChevronDown size={12} />} {isFolded ? 'Show' : 'Hide'} {market.length} row{market.length === 1 ? '' : 's'}
             </button>
           )}
+          {onToggleHidden && <HideSwitch hidden={isHiddenOf(base.id)} onToggle={() => onToggleHidden(base.id)} name={base.name} />}
           <span className="select-all break-all font-mono text-[10px] text-subtle" title="Its unique id">{base.id}</span>
           {addable.length > 0 && (
             <CellSelect

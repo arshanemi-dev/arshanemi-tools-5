@@ -12,7 +12,7 @@ const pay = (id, day, company = 'Meesho_A') => ({ rowId: id, orderId: id, compan
 const ad = (id, day, company = 'Meesho_A') => ({ rowId: id, orderId: `${NON_ORDER_PREFIX}${id}`, company, src: 'pay::Ads Cost', meta: { 'Deduction Date': day } });
 
 test('an Ads line takes the Transaction-Id paid on its Deduction Date — the same account\'s', () => {
-  const rows = [pay('o1', '2026-07-01'), pay('o2', '2026-07-01'), pay('o3', '2026-07-06'), ad('a1', '2026-07-01'), ad('a2', '2026-07-06'), ad('a3', '2026-07-09'), ad('a4', '2026-07-01', 'Meesho_B')];
+  const rows = [pay('o1', '2026-07-01'), pay('o2', '2026-07-01'), pay('o3', '2026-07-06'), ad('a1', '2026-07-01'), ad('a2', '2026-07-06'), ad('a3', '2026-07-20'), ad('a4', '2026-07-01', 'Meesho_B')];
   const out = withTxnByPaymentDate(headers, rows, rowValueReader(headers));
   const read = (r) => readHeaderFromRow(txn, r) || '';
   assert.deepEqual(out.map(read), ['UTR-2026-07-01', 'UTR-2026-07-01', 'UTR-2026-07-06', 'UTR-2026-07-01', 'UTR-2026-07-06', '', '']);
@@ -22,4 +22,10 @@ test('an Ads line takes the Transaction-Id paid on its Deduction Date — the sa
 test('nothing to look up → the same rows back', () => {
   const rows = [pay('o1', '2026-07-01')];
   assert.equal(withTxnByPaymentDate(headers, rows, rowValueReader(headers)), rows);
+});
+
+test('no payment on the Deduction Date → the next payment within 7 days, else the one before', () => {
+  const rows = [pay('o1', '2026-07-01'), pay('o2', '2026-07-05'), ad('a1', '2026-07-03'), ad('a2', '2026-07-10'), ad('a3', '2026-07-20')];
+  const out = withTxnByPaymentDate(headers, rows, rowValueReader(headers));
+  assert.deepEqual(out.map((r) => readHeaderFromRow(txn, r) || ''), ['UTR-2026-07-01', 'UTR-2026-07-05', 'UTR-2026-07-05', 'UTR-2026-07-05', '']);
 });

@@ -1407,7 +1407,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               marketplace's rows — and says so when it has none at all. */}
           {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.tabMarketplace?.rowCount === 0 && (
             <div className="mt-4 rounded-lg bg-card px-3 py-2 text-[13px] text-muted">
-              No {resolved.tabMarketplace.name} data uploaded yet — this tab shows only {resolved.tabMarketplace.name} accounts ({resolved.tabMarketplace.name}_Brand).
+              No {resolved.tabMarketplace.name} data in the selected date range ({rangeText(applied.dateRange)}, {applied.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}) — none uploaded yet. This tab shows only {resolved.tabMarketplace.name} accounts ({resolved.tabMarketplace.name}_Brand).
             </div>
           )}
           {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.rowCount === 0 && resolved.tabMarketplace?.rowCount !== 0 && (

@@ -52,7 +52,7 @@ function RowBtn({ title, onClick, disabled, tone, children }) {
 }
 
 // A header's Show / Hide switch — on = a column on the dashboard.
-function ShowSwitch({ hidden, onToggle, name }) {
+export function ShowSwitch({ hidden, onToggle, name }) {
   return (
     <button
       type="button"
