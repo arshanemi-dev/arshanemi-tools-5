@@ -150,7 +150,7 @@ export default function OverviewTab({ config, tab, resolved, hiddenColumnIds = n
   // before the Account Names filter (`expandSlot`); in Template Settings'
   // preview, above the table.
   const expandButtons = levels.length > 1 && allParentKeys.length > 0 && (
-    <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-full border border-divider-light bg-background text-sm font-medium">
+    <div className="ui-3d inline-flex h-9 shrink-0 overflow-hidden rounded-full border border-divider-light bg-background text-sm font-medium">
       <button
         type="button"
         onClick={openAll}

@@ -529,3 +529,48 @@ td,
 td * {
   font-weight: 400 !important;
 }
+
+/* ── 3D look (asked for on 2026-12-18): shape and shadow only — each
+   element keeps its own colours (background, border, text come from its
+   own classes; nothing here changes a colour). A light top edge, a darker
+   bottom edge and a soft drop shadow; buttons lift a little on hover and
+   press in when clicked.
+   .ui-3d       — light buttons (white / see-through)
+   .ui-3d-on    — filled buttons (green, navy, red …)
+   .ui-3d-track — a box the buttons sit in (the date switch), pressed in
+   .th-3d       — table header cells */
+.ui-3d,
+.ui-3d-on {
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.ui-3d {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -2px 0 rgb(15 23 42 / 0.07), 0 1px 2px rgb(15 23 42 / 0.08), 0 3px 8px -4px rgb(15 23 42 / 0.18);
+}
+.ui-3d-on {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -2px 0 rgb(0 0 0 / 0.22), 0 1px 2px rgb(15 23 42 / 0.15), 0 5px 12px -5px rgb(15 23 42 / 0.4);
+}
+.ui-3d:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -2px 0 rgb(15 23 42 / 0.07), 0 2px 3px rgb(15 23 42 / 0.1), 0 6px 14px -6px rgb(15 23 42 / 0.25);
+}
+.ui-3d-on:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -2px 0 rgb(0 0 0 / 0.22), 0 2px 4px rgb(15 23 42 / 0.18), 0 8px 16px -6px rgb(15 23 42 / 0.45);
+}
+.ui-3d:active:not(:disabled),
+.ui-3d-on:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.15);
+}
+.ui-3d-track {
+  box-shadow: inset 0 2px 4px rgb(15 23 42 / 0.1), 0 1px 0 rgb(255 255 255 / 0.9);
+}
+.th-3d {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -2px 0 rgb(0 0 0 / 0.25);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-3d, .ui-3d-on { transition: none; }
+  .ui-3d:hover:not(:disabled), .ui-3d:active:not(:disabled), .ui-3d-on:hover:not(:disabled), .ui-3d-on:active:not(:disabled) { transform: none; }
+}

@@ -8,7 +8,7 @@ const ITEMS = [
   { key: 'automatic', label: 'Automatic', icon: Sparkles },
 ];
 
-const PILL = 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors';
+const PILL = 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-transparent px-3 py-1.5 text-[13.5px] font-medium'; // 3D, like DashboardTabBar
 
 // Placeholder tab strip shown instead of the template-driven one
 // (DashboardTabBar.jsx) when no marketplace template is published yet —
@@ -29,7 +29,7 @@ export default function NoTemplateTabBar({ showTemplateSettings = false, onOpenT
             type="button"
             onClick={() => setActive(key)}
             aria-current={active === key ? 'page' : undefined}
-            className={`${PILL} ${active === key ? 'bg-footer text-white' : 'text-foreground/75 hover:bg-foreground/5 hover:text-foreground'}`}
+            className={`${PILL} ${active === key ? 'ui-3d-on bg-footer text-white' : 'ui-3d text-foreground/75 hover:bg-foreground/5 hover:text-foreground'}`}
           >
             <Icon size={16} className="shrink-0" />
             {label}
@@ -40,7 +40,7 @@ export default function NoTemplateTabBar({ showTemplateSettings = false, onOpenT
           <button
             type="button"
             onClick={onOpenTemplateSettings}
-            className={`${PILL} ml-auto text-foreground/75 hover:bg-foreground/5 hover:text-foreground`}
+            className={`${PILL} ui-3d ml-auto text-foreground/75 hover:bg-foreground/5 hover:text-foreground`}
           >
             <Settings size={16} className="shrink-0" />
             Template

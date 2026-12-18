@@ -28,7 +28,7 @@ export default function DateRangeFilter({ value, onChange }) {
       trigger={(open) => (
         <button
           type="button"
-          className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border bg-background px-3 text-sm font-medium text-foreground transition-colors ${
+          className={`ui-3d inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border bg-background px-3 text-sm font-medium text-foreground ${
             open ? 'border-accent' : 'border-divider-light hover:border-divider'
           }`}
         >

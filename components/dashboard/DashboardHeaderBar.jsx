@@ -62,7 +62,7 @@ export default function DashboardHeaderBar({
       </span>
       {leadingSlotRef && <div ref={leadingSlotRef} className="contents" />}
       {onDateBasisChange && (
-        <div role="radiogroup" aria-label="Dates" className="inline-flex h-9 shrink-0 items-center overflow-hidden rounded-full border border-divider-light bg-background p-0.5 text-sm font-medium">
+        <div role="radiogroup" aria-label="Dates" className="ui-3d-track inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-divider-light bg-background p-0.5 text-sm font-medium">
           {[
             ['order', 'Order Date Wise', 'Orders by their Order Date; a line with no order (an Ads / NEFT deduction) by its Transaction Duration — a June deduction paid in July stays out of July'],
             ['settlement', 'Settlement Date Wise', 'As before: orders by their Order Date, other lines by the date they were paid'],
@@ -76,7 +76,7 @@ export default function DashboardHeaderBar({
                 aria-checked={on}
                 title={title}
                 onClick={() => !on && onDateBasisChange(value)}
-                className={`h-full whitespace-nowrap rounded-full px-3 transition-colors ${on ? 'bg-action text-white shadow-sm' : 'text-muted hover:text-foreground'}`}
+                className={`h-full whitespace-nowrap rounded-full border border-transparent px-3 ${on ? 'ui-3d-on bg-action text-white' : 'text-muted hover:text-foreground'}`}
               >
                 {label}
               </button>
@@ -89,7 +89,7 @@ export default function DashboardHeaderBar({
           type="button"
           onClick={quickOpen.onClick}
           title={`Open the ${quickOpen.label} tab — Back returns here`}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-[#ff6b6b] px-3 text-sm font-medium text-white hover:bg-[#f25555]"
+          className="ui-3d-on inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-[#ff6b6b] px-3 text-sm font-medium text-white hover:bg-[#f25555]"
         >
           {quickOpen.label} <ArrowUpRight size={15} />
         </button>

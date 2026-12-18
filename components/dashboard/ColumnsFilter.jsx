@@ -27,10 +27,10 @@ export default function ColumnsFilter({ options = [], hidden = [], onChange }) {
           type="button"
           disabled={disabled}
           title={disabled ? 'Columns: no table on this page' : 'Show or hide this table’s columns — for now only, not saved'}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors ${
+          className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${
             some
-              ? 'border-accent bg-accent/5 text-foreground'
-              : 'border-divider-light bg-background text-muted hover:border-divider'
+              ? 'ui-3d border-accent bg-accent/5 text-foreground'
+              : 'ui-3d border-divider-light bg-background text-muted hover:border-divider'
           } disabled:opacity-45`}
         >
           <Columns3 size={14} className="shrink-0" />

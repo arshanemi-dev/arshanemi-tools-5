@@ -2,11 +2,13 @@
 
 import { useRef } from 'react';
 
+// ui-3d / ui-3d-on (globals.css): the 3D shape and shadow only — the
+// colours are the same as before.
 const TONES = {
-  action: 'bg-action text-white hover:bg-action-hover border border-transparent',
-  outline: 'bg-background text-foreground border border-divider-light hover:border-divider',
+  action: 'ui-3d-on bg-action text-white hover:bg-action-hover border border-transparent',
+  outline: 'ui-3d bg-background text-foreground border border-divider-light hover:border-divider',
   ghost: 'bg-transparent text-muted border border-transparent hover:bg-card-hover',
-  activeOutline: 'bg-accent/5 text-foreground border border-accent',
+  activeOutline: 'ui-3d bg-accent/5 text-foreground border border-accent',
 };
 
 // Compact control: icon always, label only from `sm:` up (icon-only on phones).

@@ -16,7 +16,7 @@ export default function TitleCardDrillBar({ name, tabName, value = {}, format = 
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-divider px-3 py-1.5 text-[13.5px] font-medium text-foreground hover:bg-foreground/5"
+        className="ui-3d inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-divider px-3 py-1.5 text-[13.5px] font-medium text-foreground hover:bg-foreground/5"
       >
         <ArrowLeft size={16} /> Back
       </button>

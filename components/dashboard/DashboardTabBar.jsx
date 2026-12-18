@@ -7,8 +7,10 @@ import { DEFAULT_OVERVIEW_ICON, DEFAULT_TAB_ICON, tabIconFor } from './tabIcons'
 const tabIcon = (t) => tabIconFor(t.icon, DEFAULT_TAB_ICON);
 const overviewIcon = (o) => tabIconFor(o.icon, DEFAULT_OVERVIEW_ICON);
 
-const PILL = 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg text-[13.5px] font-medium transition-colors';
-const pillTone = (active) => (active ? 'bg-footer text-white' : 'text-foreground/75 hover:bg-foreground/5 hover:text-foreground');
+// ui-3d / ui-3d-on (globals.css): the 3D shape and shadow only — the
+// colours are the same as before.
+const PILL = 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-transparent text-[13.5px] font-medium';
+const pillTone = (active) => (active ? 'ui-3d-on bg-footer text-white' : 'ui-3d text-foreground/75 hover:bg-foreground/5 hover:text-foreground');
 
 function TabPill({ active = false, icon: Icon, label, onClick }) {
   return (
@@ -48,7 +50,7 @@ export default function DashboardTabBar({
 }) {
   return (
     <div className="border-b border-divider bg-background">
-      <nav aria-label="Dashboard pages" className="flex w-full items-center gap-1 overflow-x-auto px-4 py-2 sm:px-6 lg:px-10">
+      <nav aria-label="Dashboard pages" className="flex w-full items-center gap-1.5 overflow-x-auto px-4 py-2.5 sm:px-6 lg:px-10">
         {strip.map((t) => (
           <TabPill key={t.id} active={activeKey === t.id} icon={overviewIds.has(t.id) ? overviewIcon(t) : tabIcon(t)} label={t.name} onClick={() => onSelect(t.id)} />
         ))}
@@ -61,7 +63,7 @@ export default function DashboardTabBar({
         )}
 
         {(showPositions || showTemplateSettings) && (
-          <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
             {showPositions && <TabPill icon={PanelsTopLeft} label="Position" onClick={onOpenPositions} />}
             {showTemplateSettings && <TabPill icon={Settings} label="Template" onClick={onOpenTemplateSettings} />}
           </span>

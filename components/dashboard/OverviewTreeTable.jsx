@@ -253,7 +253,7 @@ export default function OverviewTreeTable({
   }, [view]);
 
   const headCell = (col, extra = '') => (
-    <th key={col.key} data-preview-hl={hlHead(col) || undefined} style={headCellStyle(headerColors, col.key, { keepText: hlHead(col) }) || undefined} className={`group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlHead(col) ? HL_HEAD : 'text-white'} ${extra}`}>
+    <th key={col.key} data-preview-hl={hlHead(col) || undefined} style={headCellStyle(headerColors, col.key, { keepText: hlHead(col) }) || undefined} className={`th-3d group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlHead(col) ? HL_HEAD : 'text-white'} ${extra}`}>
       
       <ColumnHeaderCell
         col={col}
@@ -310,12 +310,12 @@ export default function OverviewTreeTable({
           <thead className="sticky top-0 z-10">
             <tr className="border-b border-divider">
               {selectable && (
-                <th className="w-10 bg-[#1565C0] px-1 py-1">
+                <th className="th-3d w-10 bg-[#1565C0] px-1 py-1">
                   <input type="checkbox" checked={allChecked} onChange={() => onToggleAll(pageNodes.map((n) => n.key))} className="accent-[var(--color-action)]" aria-label="Select all rows on this page" />
                 </th>
               )}
               {headCell(treeCol, 'sticky left-0 z-20')}
-              {showCost && <th className="bg-[#1565C0] px-1 py-1 text-center font-medium text-white whitespace-nowrap">Cost</th>}
+              {showCost && <th className="th-3d bg-[#1565C0] px-1 py-1 text-center font-medium text-white whitespace-nowrap">Cost</th>}
               {cols.map((c) => headCell(c))}
             </tr>
             {view.length > 0 && (

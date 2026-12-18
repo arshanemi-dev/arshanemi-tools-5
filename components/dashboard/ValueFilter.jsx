@@ -24,10 +24,10 @@ export default function ValueFilter({ label, allLabel = `All ${label}`, options 
           type="button"
           disabled={disabled}
           title={disabled ? `${label}: no values in the loaded data` : label}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors ${
+          className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${
             value !== 'all'
-              ? 'border-accent bg-accent/5 text-foreground'
-              : 'border-divider-light bg-background text-muted hover:border-divider'
+              ? 'ui-3d border-accent bg-accent/5 text-foreground'
+              : 'ui-3d border-divider-light bg-background text-muted hover:border-divider'
           } disabled:opacity-45`}
         >
           <span className="max-w-[9rem] truncate">{current}</span>

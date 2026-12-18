@@ -390,21 +390,21 @@ export default function DetailsTable({
           <thead className="sticky top-0 z-10">
             <tr className="border-b border-divider">
               {selectable && (
-                <th className="w-10 bg-[#1565C0] px-1 py-1">
+                <th className="th-3d w-10 bg-[#1565C0] px-1 py-1">
                   <input type="checkbox" checked={allChecked} onChange={toggleAll} className="accent-[var(--color-action)]" aria-label="Select all rows" />
                 </th>
               )}
               {displayCols.map((col) => {
                 if (col.kind === 'cost') {
                   return (
-                    <th key="__cost__" className="bg-[#1565C0] px-1 py-1 text-center font-medium text-white whitespace-nowrap">
+                    <th key="__cost__" className="th-3d bg-[#1565C0] px-1 py-1 text-center font-medium text-white whitespace-nowrap">
                       Cost
                     </th>
                   );
                 }
                 const hlCol = isHighlighted(hl, 'header', col.id);
                 return (
-                  <th key={col.key} data-preview-hl={hlCol || undefined} style={headCellStyle(headerColors, col.key, { keepText: hlCol }) || undefined} className={`group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlCol ? HL_HEAD : 'text-white'}`}>
+                  <th key={col.key} data-preview-hl={hlCol || undefined} style={headCellStyle(headerColors, col.key, { keepText: hlCol }) || undefined} className={`th-3d group/cell bg-[#1565C0] px-1 py-1 text-center font-medium ${hlCol ? HL_HEAD : 'text-white'}`}>
                     <ColumnHeaderCell
                       col={col}
                       sort={sort}
