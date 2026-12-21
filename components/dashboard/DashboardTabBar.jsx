@@ -1,6 +1,6 @@
 'use client';
 
-import { PanelsTopLeft, Settings, Receipt } from 'lucide-react';
+import { BookOpen, PanelsTopLeft, Settings, Receipt } from 'lucide-react';
 import { DEFAULT_OVERVIEW_ICON, DEFAULT_TAB_ICON, tabIconFor } from './tabIcons';
 
 // Each Tab / Overview Tab's own icon, picked in Template Settings.
@@ -47,6 +47,9 @@ export default function DashboardTabBar({
   showTransactions = false,
   transactionsActive = false,
   onOpenTransactions,
+  // How every filter, tab and header works (RulesPage) — for everyone.
+  rulesActive = false,
+  onOpenRules = null,
 }) {
   return (
     <div className="border-b border-divider bg-background">
@@ -62,8 +65,9 @@ export default function DashboardTabBar({
           </>
         )}
 
-        {(showPositions || showTemplateSettings) && (
+        {(onOpenRules || showPositions || showTemplateSettings) && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+            {onOpenRules && <TabPill active={rulesActive} icon={BookOpen} label="Rules" onClick={onOpenRules} />}
             {showPositions && <TabPill icon={PanelsTopLeft} label="Position" onClick={onOpenPositions} />}
             {showTemplateSettings && <TabPill icon={Settings} label="Template" onClick={onOpenTemplateSettings} />}
           </span>

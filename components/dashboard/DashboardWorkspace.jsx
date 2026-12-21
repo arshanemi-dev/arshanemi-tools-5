@@ -64,6 +64,7 @@ import TitleCardDrillBar from './TitleCardDrillBar';
 import { TitleCardLinkContext } from './titleCardLink';
 import MissingCostNotice from './MissingCostNotice';
 const HistoryDrawer = dynamic(() => import('./HistoryDrawer'));
+const RulesPage = dynamic(() => import('./RulesPage'));
 const MergedCommonHeadersTable = dynamic(() => import('./MergedCommonHeadersTable'));
 const NextLevelSheetDebugger = dynamic(() => import('@/components/templateSettings/NextLevelSheetDebugger'));
 
@@ -608,6 +609,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // with the tab strip hidden, under a bar with the card and a Back button.
   // Its tab may be one the strip doesn't show. Gone (its tab deleted) → off.
   const [drill, setDrill] = useState(null);
+  // The Rules page (tab strip › Rules): how every filter, tab and header
+  // works. It stands in place of the open tab, which stays the active one —
+  // its live check (rulesCheck.js) is worked out for that tab.
+  const [rulesOpen, setRulesOpen] = useState(false);
   const drillTab = useMemo(
     () => (drill ? [...(config.tabs || []), ...(config.overviewTabs || [])].find((t) => t.id === drill.tabId) || null : null),
     [drill, config.tabs, config.overviewTabs],
@@ -726,8 +731,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     // Transactions shows a Review pick by patching its own rows (below), so
     // the pick doesn't make it resolve everything again.
     config, rows: showTransactions && !reviewInFormulas ? canonicalRows : reviewedRows, skuCosts, options: viewOptions,
-    activeTabId, parts: viewParts, transactions: showTransactions,
-  }), [config, canonicalRows, reviewedRows, reviewInFormulas, skuCosts, viewOptions, activeTabId, viewParts, showTransactions]);
+    activeTabId, parts: viewParts, transactions: showTransactions, rules: rulesOpen,
+  }), [config, canonicalRows, reviewedRows, reviewInFormulas, skuCosts, viewOptions, activeTabId, viewParts, showTransactions, rulesOpen]);
   const computed = useCalculation(calculations, 'view', viewInput, EMPTY_VIEW, !merged.pending && !merged.error);
   const { resolved } = computed.value;
   // Above the table: orders with no Product Cost.
@@ -1317,8 +1322,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           <DashboardTabBar
             strip={visibleStrip}
             overviewIds={overviewIds}
-            activeKey={activeTabId}
-            onSelect={setPreferredTabId}
+            activeKey={rulesOpen ? null : activeTabId}
+            onSelect={(id) => { setRulesOpen(false); setPreferredTabId(id); }}
+            rulesActive={rulesOpen}
+            onOpenRules={() => setRulesOpen(true)}
             showTemplateSettings={canManageTemplates}
             onOpenTemplateSettings={openTemplateSettings}
             showPositions={loggedIn}
@@ -1449,7 +1456,23 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
             {/* Even with nothing uploaded yet, the active tab's title cards /
                 graphs / table headers render from the template config in
                 their zero/empty state — only the rows are empty. */}
-            {showTransactions ? (
+            {rulesOpen && !drillTab ? (
+              <RulesPage
+                config={config}
+                marketplaces={templates}
+                strip={visibleStrip}
+                overviewIds={overviewIds}
+                tabId={activeTabId}
+                onSelectTab={setPreferredTabId}
+                columnIds={overviewHeaderIds[activeTabId] || null}
+                check={hasData ? computed.value.rules || null : null}
+                calculating={calculating}
+                cards={viewParts?.titleCards || []}
+                cardValues={resolved.titleCardValues || {}}
+                rangeText={rangeText(applied.dateRange)}
+                orderBasis={viewOptions.dateBasis === DATE_BASIS.order}
+              />
+            ) : showTransactions ? (
               <div className="flex flex-1 flex-col gap-3">
                 {/* "Transactions" itself is the header bar's title now. */}
                 <p className="text-sm text-muted">
