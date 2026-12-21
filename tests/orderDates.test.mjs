@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeUploadsAcrossSlots } from '../lib/profitLoss/mergeRows.js';
+import { readHeaderFromRow } from '../lib/profitLoss/resolveTemplate.js';
 import { RESERVED_HEADER_IDS } from '../data/templateSchema.js';
 
 // The same sheets give the same rows, whichever is uploaded first and whether
@@ -18,12 +19,20 @@ const view = (rows) => rows.map((r) => [r.meta.Txn ?? '', r.meta.Size ?? '', r.o
 // Saved after each upload, loaded back before the next.
 const oneByOne = (...uploads) => uploads.reduce((saved, u) => merge(...(saved.length ? [up('restored', saved)] : []), u), []);
 
-test("the order's date is its orders file's, whichever file comes first", () => {
+test("an order's date is the first one, never its exchange's, whichever file comes first", () => {
+  // First ordered 28 Sep (its Payment file), exchanged 2 Oct (its Orders file).
   const o = () => up('o', [order('1', 'M', '2026-10-02')]);
   const p = () => up('p', [pay('1', 'T1', 100, '2026-09-28')]);
   for (const rows of [merge(o(), p()), merge(p(), o()), oneByOne(o(), p()), oneByOne(p(), o())]) {
-    assert.deepEqual(view(rows), [['T1', 'M', '2026-10-02', 100]]);
+    assert.deepEqual(view(rows), [['T1', 'M', '2026-09-28', 100]]);
+    assert.equal(readHeaderFromRow(dateH, rows[0]), '2026-09-28'); // and so its Order Date column
   }
+});
+
+test('an exchange line in the same file takes the first line\'s date; another order or account keeps its own', () => {
+  const rows = merge(up('o', [order('1', '36', '2026-10-16'), order('1', '34', '2026-10-02'), order('2', '34', '2026-10-20'), { ...order('1', '34', '2026-10-25'), company: 'Meesho_B' }]));
+  assert.deepEqual(rows.map((r) => r.orderDate), ['2026-10-02', '2026-10-02', '2026-10-20', '2026-10-25']);
+  assert.equal(readHeaderFromRow(dateH, rows[0]), '2026-10-02');
 });
 
 test('a second payment in a later file keeps its money', () => {
