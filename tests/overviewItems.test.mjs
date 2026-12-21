@@ -97,14 +97,14 @@ test('an order not paid yet stays in the table: its Total is the Title Card\'s n
   const txn = { id: RESERVED_HEADER_IDS.transactionId, name: 'Transaction-Id', type: 'text' };
   const all = { id: 'hdr_all', name: 'All Orders', type: 'formula', format: 'int', formula: `COUNTUNIQUE([${H.order.name}])` };
   const row = (id, settlementId, sku = 'SKU1') => ({ rowId: id, company: 'A', sku, platform: 'meesho', orderDate: '2026-10-01', orderId: id, settlementId, meta: {} });
-  const list = [row('O1', 'T1'), row('O2', ''), row('O3', '', 'SKU2'), row('O4', 'T4', '—'), { ...row('', ''), rowId: 'x' }]; // O4: paid, no SKU · the last: no order, no transaction
+  const list = [row('O1', 'T1'), row('O2', ''), row('O3', '', 'SKU2'), row('O4', 'T4', '—'), row('O5', '', '—'), { ...row('', ''), rowId: 'x' }]; // O4: paid, no SKU · O5: neither · the last: no order, no transaction
   const base = config(['hdr_sku', RESERVED_HEADER_IDS.orderId, txn.id], ['hdr_all']);
   const cfg = { ...base, headers: [...base.headers.filter((h) => h.id !== txn.id), txn, all] };
   const r = resolveTemplate(cfg, { canonicalRows: list });
-  assert.equal(r.aggregate['All Orders'], 4);
-  assert.equal(tableTotals(cfg.headers, r.overviews.ov.tree, ['hdr_all']).hdr_all.raw, 4);
+  assert.equal(r.aggregate['All Orders'], 5);
+  assert.equal(tableTotals(cfg.headers, r.overviews.ov.tree, ['hdr_all']).hdr_all.raw, 5);
   const orders = r.overviews.ov.tree.flatMap((n) => n.children);
-  assert.deepEqual(orders.map((n) => [n.value, n.children.length]), [['O4', 1], ['O1', 1], ['O2', 0], ['O3', 0]]); // unpaid: nothing more to open
+  assert.deepEqual(orders.map((n) => [n.value, n.children.length]), [['O4', 1], ['O5', 0], ['O1', 1], ['O2', 0], ['O3', 0]]); // unpaid: nothing more to open
 });
 
 test('Order Id shown → split per order too (24 rows)', () => {

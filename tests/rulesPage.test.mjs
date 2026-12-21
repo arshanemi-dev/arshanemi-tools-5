@@ -58,5 +58,10 @@ test('the Total row in words, and a tab’s own rules', () => {
   const text = Object.fromEntries(tabRules(config.overviewTabs[0], config, { overview: true }));
   assert.match(text.Marketplace, /Only Meesho rows/);
   assert.match(text['Table levels'], /SKU ID → Order-Id → Transaction-Id/);
+  assert.match(text['Orders shown'], /Every Order-Id/); // no transaction filter on a marketplace tab
+  assert.equal(text['Pending Order Id'], undefined);
+  const pending = { id: 'pend', name: 'Pending Order Id', type: 'text' };
+  const only = { id: 'p', name: 'Pending Settlement', hierarchyHeaderIds: ['pend', txn.id], pendingOnly: true };
+  assert.match(Object.fromEntries(tabRules(only, { headers: [pending, txn], overviewTabs: [only] }, { overview: true }))['Rows shown'], /Only rows with a Pending Order Id/);
   assert.ok(Object.values(FILTER_RULES).every((r) => r.title && r.intro && r.rules.length && r.where.length));
 });
