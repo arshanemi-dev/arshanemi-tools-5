@@ -11,8 +11,8 @@ import ColumnHeaderCell from '@/components/dashboard/ColumnHeaderCell';
 import { activeFilters, cellPasses, cellText, columnOptions } from '@/lib/profitLoss/columnFilter';
 import { listExtractedRows, deleteExtractedRows } from '@/lib/profitLoss/apiClient';
 import { loadAllPages } from '@/lib/profitLoss/loadAllPages';
+import { savedRowsPager } from '@/lib/profitLoss/savedRowsPages';
 
-const PAGE_SIZE = 500; // per request — the same as the dashboard's load-on-refresh
 const CONCURRENCY = 4;
 const ROWS_PER_PAGE = 50; // on screen
 const ALL = '__all__';
@@ -92,11 +92,11 @@ export default function OrdersSection({ actionsSlot = null }) {
       setLoading(true);
       setLoadError('');
       const result = await loadAllPages({
-        fetchPage: async (p) => {
-          const { ok, data } = await listExtractedRows({ page: p, limit: PAGE_SIZE, signal: controller.signal, includeCount: p === 1 });
-          return ok ? data : null;
-        },
-        onRows: (rows) => { saved.push(...rows); },
+        fetchPage: savedRowsPager({
+          list: (ask) => listExtractedRows({ ...ask, signal: controller.signal }),
+          stopped: () => cancelled,
+        }),
+        onRows: (rows) => { for (const r of rows) saved.push(r); },
         cancelled: () => cancelled,
         concurrency: CONCURRENCY,
       }).catch(() => ({ complete: false }));

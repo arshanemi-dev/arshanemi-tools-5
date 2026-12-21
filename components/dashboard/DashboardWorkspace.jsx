@@ -42,6 +42,7 @@ import { REVIEW_KEY, REVIEW_REASON_KEY, isReviewField } from '@/data/fixedHeader
 import { formulaUsages } from '@/lib/profitLoss/headerUsage';
 import { applyReviewOverrides, patchTransactionRows, reviewOverrideOf, withReviewOverride } from '@/lib/profitLoss/reviewOverrides';
 import { unpackRows } from '@/lib/profitLoss/packedRows';
+import { SAVED_ROWS_PAGE, savedRowsPager } from '@/lib/profitLoss/savedRowsPages';
 import { DEBUG_TOOLS } from '@/lib/debugTools';
 import { useToast } from '@/components/admin/Toast';
 import { requireLogin } from '@/lib/authGate';
@@ -100,13 +101,11 @@ const TRANSACTIONS_TAB_ID = '__transactions__';
 // The tab that owns the toolbar's upload controls (see uploadTab).
 const UPLOAD_TAB_NAME = 'upload';
 const normTabName = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-// The hub's own per-page cap (lib/db.js) — used as the restore loop's page
-// size so pulling this user's ENTIRE saved history takes as few round trips
+// Saved rows come 1000 at a time (savedRowsPages.js, the hub's own cap) so pulling this user's ENTIRE saved history takes as few round trips
 // as possible. No page-count ceiling: every page gets fetched, however many
 // there are — Date/Company/Platform narrow the DASHBOARD (resolveTemplate
 // below), not what gets loaded, so title cards/graphs/table and the table's
 // own sort/search always see the complete dataset.
-const RESTORE_PAGE_SIZE = 500;
 // How many of those pages are in flight at once, after the first.
 const RESTORE_CONCURRENCY = 4;
 // Same suffix app/layout.js's metadata title template adds — the browser tab
@@ -502,14 +501,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     let cancelled = false;
     const controller = new AbortController();
     // One page as the API sends it (raw — kept as-is for the device cache).
-    const fetchRawPage = (since) => async (page) => {
-      try {
-        const { ok, data } = await listExtractedRows({ page, limit: RESTORE_PAGE_SIZE, signal: controller.signal, includeCount: page === 1, since });
-        return ok && Array.isArray(data?.rows) ? data : null;
-      } catch {
-        return null;
-      }
-    };
+    const fetchRawPage = (since) => savedRowsPager({
+      list: (ask) => listExtractedRows({ ...ask, signal: controller.signal, since }),
+      stopped: () => cancelled,
+    });
     // Every page (of everything, or of what changed `since`) → the raw rows,
     // or null when a page failed. `onPart` sees each batch as it lands.
     const downloadRaw = async (since, onPart = null) => {
@@ -773,7 +768,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const savedLoadingBar = (() => {
     if (!restoring || restoreError) return null;
     const total = restorePaging?.totalCount || 0;
-    const fetched = total ? Math.min(restorePaging.page * RESTORE_PAGE_SIZE, total) : 0;
+    const fetched = total ? Math.min(Math.round((restorePaging.page / (restorePaging.totalPages || 1)) * total), total) : 0;
     const pct = (n) => (total ? Math.min(100, Math.round((n / total) * 100)) : 0);
     const fmt = (n) => n.toLocaleString('en-IN');
     return (
@@ -785,7 +780,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               ? 'Fetching your saved data…'
               : restoredShown
                 ? `Fetching data — showing ${fmt(restoredShown)} of ${fmt(total)} rows`
-                : `Fetching data — preparing the first ${fmt(Math.min(RESTORE_PAGE_SIZE, total))} of ${fmt(total)} rows…`}
+                : `Fetching data — preparing the first ${fmt(Math.min(SAVED_ROWS_PAGE, total))} of ${fmt(total)} rows…`}
           </span>
           {total > 0 && restoredShown > 0 && (
             <span className="text-[12px] opacity-80">· title cards and totals update once every row is in</span>
