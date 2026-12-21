@@ -225,6 +225,13 @@ export default function OverviewTreeTable({
       : n.fields?.size || '';
     return { sku, size, account, key: rowCostKey(sku, account, size) };
   };
+  // Apply all: one box's value into every box of that column — every page,
+  // and the rows still closed under their parents too.
+  const applyToAll = (field, text) => {
+    const keys = new Set(flattenTree(view).map((n) => costTarget(n)?.key).filter(Boolean));
+    order.hold();
+    onCostFill(field, [...keys], text, { all: true });
+  };
   // The SAVED value — its own, else the one it falls back to — never a
   // greyed stand-in; nothing saved shows "—" — or, in the GST % box, the
   // marketplace file's rate its orders use (skuCosts.js boxCost). `cell` =
@@ -248,7 +255,7 @@ export default function OverviewTreeTable({
         dirty={dirtyCells.has(costCellKey(key, field))}
         label={`${name} for ${sku}${size ? ` size ${size}` : ''}${account}`}
         text={isTextCostField(field)}
-        fill={onCostFill ? { col: field, sku: key, start: startFill } : null}
+        fill={onCostFill ? { col: field, sku: key, start: startFill, all: applyToAll } : null}
       />
     );
   };
@@ -391,7 +398,7 @@ export default function OverviewTreeTable({
                   data-selected={inherited || selected.has(n.key)}
                   data-dirty={isDirty}
                   data-active={isActive}
-                  className="transition-colors"
+                  className="group/row transition-colors"
                   title={isDirty ? 'Edited — not saved yet' : undefined}
                 >
                   {selectable && (

@@ -50,7 +50,8 @@ const TOTAL_VALUE = 'bg-[#dcfce7] px-3 py-2 font-semibold whitespace-nowrap'; //
 // upload is priced at; the column's own cell, shown beside it, adds up what
 // the SKU's orders actually carry. `onCostChange(sku, field, text)`; a box's
 // fill handle copies its value into the rows dragged over, Excel-style
-// (`onCostFill(field, skus, text)` — useCostFill.js). While the
+// (`onCostFill(field, skus, text)` — useCostFill.js), and its Apply all button
+// into every row the filters leave, on every page. While the
 // COGS header isn't one of the columns, a "Cost" input for it is injected
 // right after whichever header is bound to the `sku` engine primitive, if
 // any. `disableCostColumn` = the rows aren't SKUs (Transactions, a table
@@ -255,6 +256,12 @@ export default function DetailsTable({
   const changeFilters = (update) => { order.release(); setFilters(update); };
 
   const startFill = useCostFill(onCostFill && ((field, skus, text) => { order.hold(); onCostFill(field, skus, text); })); // Excel's fill handle on the cost boxes
+  // Apply all: one box's value into every row's box of that column — every page.
+  const applyToAll = (field, text) => {
+    const keys = new Set(view.filter((r) => isRealSku(r.sku ?? r.key)).map((r) => rowCostKey(r.sku ?? r.key, r.company, r.size || '')));
+    order.hold();
+    onCostFill(field, [...keys], text, { all: true });
+  };
   // A row's box edits its Account Name's value when the row is one account
   // (rowCostKey), else its SKU's for every account; a row with a Size, that
   // SKU + Size's price (skuCosts.js priceKeys). It shows the SAVED value —
@@ -282,7 +289,7 @@ export default function DetailsTable({
         dirty={dirtyCells.has(costCellKey(sku, field))}
         label={`${name} for ${own}${size ? ` size ${size}` : ''}${account}`}
         text={isTextCostField(field)}
-        fill={onCostFill ? { col: field, sku, start: startFill } : null}
+        fill={onCostFill ? { col: field, sku, start: startFill, all: applyToAll } : null}
       />
     );
   };
@@ -464,7 +471,7 @@ export default function DetailsTable({
               <tr
                 data-selected={selected.has(r.key)}
                 data-dirty={dirty.has(r.sku ?? r.key)}
-                className="transition-colors"
+                className="group/row transition-colors"
                 title={dirty.has(r.sku ?? r.key) ? 'Edited — not saved yet' : undefined}
               >
                 {selectable && (

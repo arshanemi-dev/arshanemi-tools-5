@@ -36,6 +36,11 @@ const sameCost = (text, value) => (isBlank(text) ? !Number.isFinite(value) : asN
 // the box's corner (shown on hover / focus) to drag up or down and copy this
 // box's value into the boxes passed over — see useCostFill.js, which also
 // marks the range being dragged over (`data-fill-on`, tinted here).
+// `fill.all(field, text)` adds the "Apply all" button, shown while the row is
+// hovered (or the box focused): this box's value into every row's box of the
+// column, on every page. Its place is always kept, so nothing moves when it
+// appears; not there for an empty box (it would clear the whole column) or a
+// Master SKU (every SKU under one master is never meant).
 // `text` = a text field (the Master SKU): any text is taken as typed, and
 // the box is wider.
 // `hint` = the tooltip: where the value is saved, or — nothing saved — what
@@ -81,11 +86,18 @@ export default function CostCell({ value, onCommit, label, dirty = false, fill =
     fill.start(e, { field: fill.col, text: text ?? saved });
   };
 
+  const canApplyAll = fillable && !!fill.all && !isText;
+  const applyAll = () => {
+    const value = text ?? saved;
+    flush();
+    fill.all(fill.col, value);
+  };
+
   return (
     <div
       data-fill-col={fillable ? fill.col : undefined}
       data-fill-sku={fillable ? fill.sku : undefined}
-      className="group/fill flex items-center justify-center"
+      className="group/fill flex items-center justify-center gap-1"
     >
       <span className="relative inline-flex">
         <input
@@ -114,6 +126,19 @@ export default function CostCell({ value, onCommit, label, dirty = false, fill =
           />
         )}
       </span>
+      {canApplyAll && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.preventDefault()} // the box keeps its focus
+          onClick={applyAll}
+          disabled={bad || isBlank(text ?? saved)}
+          title="Put this value in every row of this column, on all pages (with filters on: every row they show)"
+          aria-label={`Apply to all rows: ${label}`}
+          className="invisible shrink-0 whitespace-nowrap rounded-md bg-action px-1.5 py-1 text-[11px] font-semibold leading-none text-white hover:bg-action-hover disabled:!invisible group-hover/row:visible group-focus-within/fill:visible"
+        >
+          Apply all
+        </button>
+      )}
     </div>
   );
 }

@@ -13,9 +13,10 @@ import IconButton from './IconButton';
 // rows are deleted in Position Settings › Orders, not here. The table's page
 // limit + Prev/Next sit in its own footer.
 //
-// No Apply button — every change here debounces into effect on its own (see
-// DashboardWorkspace's pending -> applied effect); `updating` shows a brief
-// "Updating…" hint while that debounce is in flight. Save / History are
+// No Apply button — a filter picked here goes into effect on its own
+// (DashboardWorkspace's pending -> applied effect); Reset puts every filter, the search, the hidden columns and the table's
+// own filters / sort back and closes every opened row (DashboardWorkspace
+// resetFilters). `updating` shows "Updating…" while the page is worked out. Save / History are
 // hidden for now (props still flow down from DashboardWorkspace so they're a
 // one-line change to bring back). Excel/PDF always export every uploaded row
 // regardless of the date filter shown here — see DashboardWorkspace's
@@ -23,6 +24,8 @@ import IconButton from './IconButton';
 export default function DashboardHeaderBar({
   title = 'Dashboard',
   onReset,
+  // Goes up with every Reset — the Date dropdown starts afresh.
+  resetCount = 0,
   showSetting,
   onOpenSetting,
   companyOptions = [],
@@ -96,8 +99,8 @@ export default function DashboardHeaderBar({
       )}
       {columns && <ColumnsFilter options={columns.options} hidden={columns.hidden} onChange={columns.onChange} />}
       <ValueFilter label="Account Names" allLabel="All Account Names" options={companyOptions} value={company} onChange={onCompanyChange} />
-      <DateRangeFilter value={dateRange} onChange={onDateChange} />
-      {/* <IconButton icon={RotateCcw} label="Reset" title="Reset filters" tone="ghost" onClick={onReset} /> */}
+      <DateRangeFilter key={resetCount} value={dateRange} onChange={onDateChange} />
+      <IconButton icon={RotateCcw} label="Reset" title="Clear every filter, the search and sorting, show all columns, and close all opened rows" onClick={onReset} />
       <IconButton icon={FileSpreadsheet} label="Excel" title="Download this tab to Excel — an Overview tab gets a sheet per level (only the columns shown)" onClick={onExportExcel} disabled={!hasData || actionsDisabled} />
       <IconButton icon={FileText} label="PDF" title="Download this tab to PDF (only the columns shown)" onClick={onExportPdf} disabled={!hasData || actionsDisabled} />
     </div>

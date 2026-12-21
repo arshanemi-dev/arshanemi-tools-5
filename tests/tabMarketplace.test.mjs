@@ -51,3 +51,16 @@ test('a marketplace tab\'s result counts only its own rows — 0 when that marke
   assert.deepEqual(ms.resolved.tabMarketplace, { name: 'Meesho', rowCount: 0 });
   assert.deepEqual(ms.resolved.companyOptions, ['Flipkart_B']); // the picker still lists every account
 });
+
+test('the Account Names filter on a marketplace tab: its own accounts only', async () => {
+  const { accountsMarketplace, accountsOnTab } = await import('../lib/profitLoss/tabMarketplace.js');
+  const fk = accountsMarketplace(withMarketplaceTabs(config), 'o1');
+  assert.deepEqual(fk, { id: 'mp_fk', name: 'Flipkart' });
+  assert.equal(accountsMarketplace(config, 'o2').id, 'mp_ms'); // not set to one, but named just like it
+  assert.equal(accountsMarketplace(config, 'o3'), null);
+  assert.equal(accountsMarketplace(config, '__transactions__'), null);
+  assert.deepEqual(accountsOnTab(['Flipkart_A', 'Meesho_A'], fk), ['Flipkart_A']);
+  assert.deepEqual(accountsOnTab('Flipkart_A', fk), ['Flipkart_A']);
+  assert.equal(accountsOnTab(['Meesho_A'], fk), 'all'); // picked on another tab — this one isn't emptied
+  assert.deepEqual(accountsOnTab(['Meesho_A'], null), ['Meesho_A']);
+});

@@ -10,7 +10,7 @@ import { downloadSkuCostTemplate } from '@/lib/sheet/skuCostTemplate';
 import { rowOverrideFor } from '@/lib/sheet/rowOverride';
 import { effectiveConfig, readingConfig } from '@/lib/profitLoss/effectiveConfig';
 import { isShown } from '@/lib/profitLoss/headerGroups';
-import { marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
+import { accountInMarketplace, marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
 import { rangeForPreset, todayISO } from '@/lib/profitLoss/dateRanges';
 import { mergeExtractedData, fillFromExtractedData, snapshotConfig } from '@/lib/profitLoss/extractedDataStore';
 import { createCalculationClient } from '@/lib/profitLoss/calculationClient';
@@ -33,6 +33,7 @@ import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
+import { accountsMarketplace, accountsOnTab } from '@/lib/profitLoss/tabMarketplace';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
 import { DATE_BASIS, readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
 import { useSkuCosts } from '@/lib/profitLoss/useSkuCosts';
@@ -180,17 +181,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const [applied, setApplied] = useState({ dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement });
   const dirty = JSON.stringify(pending) !== JSON.stringify(applied);
 
-  // No "Apply" button — every change above debounces into effect on its own
-  // after a short pause, so picking a date or company
-  // doesn't recompute the whole dashboard on every keystroke. resetFilters
-  // (below) sets `applied` directly for an instant reset, bypassing this.
-  // `applied` is only replaced when something in it really differs: a new
-  // object with the same values (an upload sets both to the same range) used
-  // to recalculate the whole dashboard a second time for nothing.
+  // No Apply button — what is picked goes into effect on its own after a short
+  // pause; resetFilters (below) sets both at once. `applied` is only replaced when something in it really
+  // differs — a new object with the same values would recalculate the whole
+  // dashboard for nothing.
+  const applyFilters = useCallback((next) => setApplied((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next)), []);
   useEffect(() => {
-    const t = setTimeout(() => setApplied((cur) => (JSON.stringify(cur) === JSON.stringify(pending) ? cur : pending)), 500);
+    const t = setTimeout(() => applyFilters(pending), 500);
     return () => clearTimeout(t);
-  }, [pending]);
+  }, [pending, applyFilters]);
+  // Goes up with every Reset: the open tab is drawn afresh, so its own column
+  // filters, sort, page and opened rows are gone too.
+  const [resetCount, setResetCount] = useState(0);
 
   // My Details column ticks (per tab) + the user's own arrangement (tabs /
   // title cards / graphs / columns, shown + in order — set on the Position
@@ -626,6 +628,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     return visibleStrip[0]?.id ?? null;
   }, [drillTab, preferredTabId, visibleTabs, visibleOverviewTabs, visibleStrip]);
   const showTransactions = activeTabId === TRANSACTIONS_TAB_ID;
+  // On a marketplace's tab only its own accounts count: the Account Names
+  // filter lists just those, and an account picked elsewhere that isn't one of
+  // them doesn't empty the tab (tabMarketplace.js).
+  const accountsMp = useMemo(() => accountsMarketplace(config, activeTabId), [config, activeTabId]);
   // The header bar's Columns dropdown: the columns hidden for now on the open
   // page (lib/profitLoss/hiddenColumns.js). Never saved — opening another
   // page, and coming back, shows every column again.
@@ -708,14 +714,14 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     dateFrom: applied.dateRange.from,
     dateTo: applied.dateRange.to,
     platform: applied.platform,
-    company: applied.company,
+    company: accountsOnTab(applied.company, accountsMp),
     // Settlement / Order Date Wise (resolveTemplate.js rowDateReader).
     dateBasis: plainDatesTab ? DATE_BASIS.settlement : applied.dateBasis,
     overviewHeaderIds,
     rowKeyIds: tableView ? tableView.rowKeyIds : [],
     // The open normal tab's headers — only they are worked out for its rows.
     tableHeaderIds: tableView ? tableView.ids : null,
-  }), [applied, overviewHeaderIds, tableView, plainDatesTab]);
+  }), [applied, overviewHeaderIds, tableView, plainDatesTab, accountsMp]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
@@ -878,12 +884,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // marketplace as "MarketPlace_Brand" — not just the ones with uploaded rows
   // yet (a brand with no account on it isn't one of them) — plus
   // any company tag already present in the data (belt-and-braces in case a
-  // row was tagged with a brand no longer in the saved list).
+  // row was tagged with a brand no longer in the saved list). On a
+  // marketplace's tab: that marketplace's accounts only.
   const companyOptions = useMemo(() => {
+    if (accountsMp) {
+      const own = marketplaceBrands(savedCompanies, accountsMp.name).map((b) => `${accountsMp.name}_${b}`);
+      const inData = (resolved.companyOptions || []).filter((c) => accountInMarketplace(c, accountsMp.name));
+      return [...new Set([...own, ...inData])].sort();
+    }
     const marketplaceName = config.marketplace?.name || 'Marketplace';
     const fromBrands = accountBrands.map((b) => `${marketplaceName}_${b}`);
     return [...new Set([...fromBrands, ...(resolved.companyOptions || [])])].sort();
-  }, [accountBrands, config, resolved.companyOptions]);
+  }, [accountBrands, config, resolved.companyOptions, accountsMp, savedCompanies]);
 
   // Right after an upload: if NONE of its rows fall inside the date filter
   // in effect (settlement exports are usually older than the default 7
@@ -1059,7 +1071,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     setCostEdited(true);
   }, [sizeHeader]);
   const onCostEdit = useCallback((sku, field, text) => repriceOrders(onCostChange(sku, field, text)), [onCostChange, repriceOrders]);
-  const onCostFillEdit = useCallback((field, skus, text) => repriceOrders(onCostFill(field, skus, text)), [onCostFill, repriceOrders]);
+  // `all` = the Apply all button: every row, so wait until they're all here —
+  // and say what was done, most of those rows being on other pages.
+  const onCostFillEdit = useCallback((field, skus, text, { all = false } = {}) => {
+    if (all && (restoring || restoreError)) { addToast('Your saved data is still loading — use Apply all once it finishes', 'error'); return; }
+    repriceOrders(onCostFill(field, skus, text));
+    if (all) addToast(`${String(text).trim()} applied to all ${skus.length} row${skus.length === 1 ? '' : 's'}`);
+  }, [onCostFill, repriceOrders, restoring, restoreError, addToast]);
 
   const onUploadSkuCost = useCallback(async (file) => {
     if (!file) return;
@@ -1098,7 +1116,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const resetFilters = () => {
     const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement };
     setPending(fresh);
-    setApplied(fresh);
+    applyFilters(fresh);
+    setTableSearch('');
+    setHiddenColumnIds(NO_COLUMNS);
+    setResetCount((n) => n + 1);
   };
 
   const openTemplateSettings = () => { window.location.href = '/profit-loss/template-settings'; };
@@ -1372,15 +1393,16 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           hasData={hasData}
           busy={busy || restoring || !!restoreError || merged.pending || !!merged.error}
           showUploads={!uploadTab || activeTabId === uploadTab.id}
-          search={<TableSearchBox value={tableSearch} onChange={setTableSearch} />}
+          search={<TableSearchBox key={resetCount} value={tableSearch} onChange={setTableSearch} />}
           filters={(
             <DashboardHeaderBar
               title={activePageName}
               onReset={resetFilters}
+              resetCount={resetCount}
               showSetting={canManageTemplates}
               onOpenSetting={openTemplateSettings}
               companyOptions={companyOptions}
-              company={pending.company}
+              company={accountsOnTab(pending.company, accountsMp)}
               onCompanyChange={(company) => setPending((s) => ({ ...s, company }))}
               dateRange={pending.dateRange}
               onDateChange={(dr) => setPending((s) => ({ ...s, dateRange: dr }))}
@@ -1471,7 +1493,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               uploads / save stay disabled above until it is done). Only a
               failed calculation or load locks the table. */}
           <TableSearchContext.Provider value={tableSearch}>
-          <div aria-busy={calculating || restoring} inert={!!calculationError || !!restoreError || undefined} className="mt-2 flex flex-1 flex-col">
+          <div key={resetCount} aria-busy={calculating || restoring} inert={!!calculationError || !!restoreError || undefined} className="mt-2 flex flex-1 flex-col">
             {/* Even with nothing uploaded yet, the active tab's title cards /
                 graphs / table headers render from the template config in
                 their zero/empty state — only the rows are empty. */}
