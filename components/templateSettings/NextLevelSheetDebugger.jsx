@@ -452,7 +452,7 @@ export default function NextLevelSheetDebugger({
             <p className="font-semibold text-foreground">How Uniqueness &amp; Merging is Enforced:</p>
             <ul className="mt-1.5 list-disc pl-5 space-y-1">
               <li>Whichever rows share an exact <strong>Order ID + Transaction ID</strong> across different file slots are merged into a single composite row.</li>
-              <li>Order ID suffixes (e.g. <code>_1</code>, <code>_2</code>) are normalized to link Order sheets and Payment line-items.</li>
+              <li>Order IDs are matched exactly as written — <code>_1</code> and <code>_2</code> are two different orders.</li>
               <li>All extracted headers from both files are preserved without overwriting valid data.</li>
             </ul>
           </div>

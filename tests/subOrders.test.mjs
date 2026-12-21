@@ -25,10 +25,9 @@ test('both paid: each payment on its own order', () => {
   assert.deepEqual(seen(out), [['9_1', 'M', 70], ['9_2', 'L', 100]]);
 });
 
-test('a file with no _1 / _2 still joins the line items of the other', () => {
+test('an Order Id is used exactly as written: 9 is not 9_1', () => {
   const out = merge(up('p', [pay('9_1', 'T1', 70), pay('9_2', 'T1', 100)]), up('o', [order('9', 'M')]));
-  assert.equal(out.length, 2);
-  assert.ok(out.every((r) => r.meta.Size === 'M'));
+  assert.deepEqual(seen(out), [['9', 'M', 0], ['9_1', '', 70], ['9_2', '', 100]]);
 });
 
 test('a row saved mixed up goes once both orders have their own — not before', () => {

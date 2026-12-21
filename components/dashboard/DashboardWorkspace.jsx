@@ -12,7 +12,6 @@ import { effectiveConfig, readingConfig } from '@/lib/profitLoss/effectiveConfig
 import { isShown } from '@/lib/profitLoss/headerGroups';
 import { accountInMarketplace, marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
 import { rangeForPreset, todayISO } from '@/lib/profitLoss/dateRanges';
-import { mergeExtractedData, fillFromExtractedData, snapshotConfig } from '@/lib/profitLoss/extractedDataStore';
 import { createCalculationClient } from '@/lib/profitLoss/calculationClient';
 import { useCalculation } from '@/lib/profitLoss/useCalculation';
 import { rowsFromExtractedPayload } from '@/lib/profitLoss/rowsPayload';
@@ -201,7 +200,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     loggedIn, settingsLoaded, reconcile, myColumnsFor,
     layout,
     dropLegacySkuCosts,
-    extractedData, onExtractedDataChange,
   } = useDashboardSettings({
     dateRange: pending.dateRange,
     addToast,
@@ -390,9 +388,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }, [settingsLoaded, templatesCurrent, activeMarketplace, config, marketplaceIds, reconcile]);
 
   // Automatic, unmetered per-ROW persistence (Task: "save all my headers
-  // data user-wise... one row one json") — distinct from the per-SKU
-  // extractedData snapshot below and from the deliberate, coin-metered Save
-  // to History. Whenever the rows change, the ones not stored yet go to the
+  // data user-wise... one row one json") — distinct from the deliberate,
+  // coin-metered Save to History. Whenever the rows change, the ones not stored yet go to the
   // hub in parts; `rowSave` says how far along that is (the upload window
   // and SavingRowsLine show it). Only once something was uploaded this
   // session: what was just fetched back from that same table is stored
@@ -832,46 +829,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     ends.push({ resolve, reject });
     childBatch.current.waiting.set(key, ends);
   }), [calculations, config, reviewedRows, skuCosts, viewOptions]);
-
-  // Every mapped (non-computed) header's per-SKU value the FULL dataset
-  // currently has — persisted (debounced, merge-only-where-non-empty; see
-  // extractedDataStore.js) so a header this session's upload doesn't happen
-  // to touch still shows what it was last known to be, without ever
-  // freezing a computed metric (Profit/Loss, COGS, ...) from a stale
-  // session. Read off every row (no date bound) rather than the live view,
-  // so an older row falling outside the date filter doesn't look like its
-  // data disappeared. Those headers' values depend on the rows alone, so
-  // only they are resolved (snapshotConfig) — and a moment after the rows
-  // settle, not while an upload is still being put on screen.
-  const snapConfig = useMemo(() => snapshotConfig(config), [config]);
-  const extractedLatest = useRef(extractedData);
-  useEffect(() => { extractedLatest.current = extractedData; }, [extractedData]);
-  useEffect(() => {
-    if (!loggedIn || restoring || restoreError || merged.pending || merged.error || !canonicalRows.length || !snapConfig.headers.length) return undefined;
-    const controller = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const snapshot = await calculations.run('snapshot', {
-          config: snapConfig, rows: canonicalRows,
-          options: { platform: applied.platform, company: applied.company },
-        }, { signal: controller.signal });
-        if (controller.signal.aborted || !Object.keys(snapshot).length) return;
-        const next = mergeExtractedData(extractedLatest.current, snapshot, snapConfig.headers);
-        if (JSON.stringify(next) !== JSON.stringify(extractedLatest.current)) onExtractedDataChange(next);
-      } catch (error) {
-        if (error.name !== 'AbortError') addToast('Could not update saved header values', 'error');
-      }
-    }, 1200);
-    return () => { clearTimeout(t); controller.abort(); };
-  }, [snapConfig, canonicalRows, applied.platform, applied.company, loggedIn, calculations, onExtractedDataChange, addToast, restoring, restoreError, merged.pending, merged.error]);
-
-  // The live table's rows, with any header this SKU has no CURRENT value
-  // for filled in from that same saved snapshot — display only (aggregate/
-  // title cards/graphs/export still read the live, un-filled `resolved`).
-  const displayTableRows = useMemo(
-    () => fillFromExtractedData(resolved.tableRows, resolved.headers, extractedData),
-    [resolved, extractedData],
-  );
 
   const hasData = uploads.length > 0;
 
@@ -1532,7 +1489,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               <TabView
                 config={config}
                 tab={activeTab}
-                resolved={resolved.tableRows === displayTableRows ? resolved : { ...resolved, tableRows: displayTableRows }}
+                resolved={resolved}
                 myColumns={myColumnsFor(activeTab?.id, activeTab?.headerIds || [])}
                 hiddenColumnIds={hiddenColumnIds}
                 layout={layout}

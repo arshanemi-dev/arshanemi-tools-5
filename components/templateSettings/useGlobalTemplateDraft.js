@@ -12,6 +12,7 @@ import { withVersionGroups } from '@/lib/profitLoss/headerGroups';
 import { withVersionMarketplaces } from '@/lib/profitLoss/versionMarketplaces';
 import { newlyLinked, withAllMarketplaceHeaders, withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import { withAllHeaderIds } from '@/lib/profitLoss/headerIds';
+import { withoutOldFormulas } from '@/lib/profitLoss/oldFormulas';
 
 // Owns the singleton Global Settings draft — and with it EVERYTHING
 // Template Settings edits, all of it versioned together: Headers (each with
@@ -54,6 +55,9 @@ export function versionToOpen(versions = []) {
   return versions[0] || null;
 }
 
+// What every config in the editor goes through, opened or edited.
+const withRules = (config) => withAllHeaderIds(withAllMarketplaceHeaders(withMarketplaceHeaderLinks(withoutOldFormulas(config))));
+
 // What a stored version's config looks like in the editor → { cfg, saved
 // (the JSON `dirty` compares against) }, or null when it can't be shown
 // whole. withFixedHeaders: a version saved before Account Name / the SKU
@@ -66,12 +70,13 @@ export function versionToOpen(versions = []) {
 // "Cancelled") become sub headers of their Our Header as it opens — renamed
 // "Meesho_Cancelled", the Our Header made when there is none
 // (marketplaceHeaderLinks.js) — also as an unsaved change; `autoLinked`
-// says what changed ({ items: [{ from, to }], made } | null).
+// says what changed ({ items: [{ from, to }], made } | null). A formula left
+// on a header that is no longer a Formula header is cleared (oldFormulas.js).
 function editorConfig(stored, legacy) {
   const base = withFixedHeaders(stored && Object.keys(stored).length ? stored : makeEmptyGlobalConfig());
   if (!Array.isArray(base.marketplaces) && !legacy?.rows) return null;
   const cfg = withVersionGroups(withVersionMarketplaces(base, legacy?.rows || []), legacy?.groups || null);
-  const linked = withAllHeaderIds(withAllMarketplaceHeaders(withMarketplaceHeaderLinks(cfg)));
+  const linked = withRules(cfg);
   return { cfg: linked, saved: JSON.stringify(base), autoLinked: newlyLinked(cfg, linked) };
 }
 
@@ -95,7 +100,7 @@ export default function useGlobalTemplateDraft() {
   // lib/profitLoss/headerIds.js; nothing changes when none is missing).
   // A version is opened as saved.
   const setConfig = useCallback((next) => {
-    setLoadedConfig((c) => withAllHeaderIds(withAllMarketplaceHeaders(withMarketplaceHeaderLinks(typeof next === 'function' ? next(c) : next))));
+    setLoadedConfig((c) => withRules(typeof next === 'function' ? next(c) : next));
   }, []);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(makeEmptyGlobalConfig()));
   const [autoLinked, setAutoLinked] = useState(null); // what opening the version did by itself (newlyLinked)
@@ -214,7 +219,7 @@ export default function useGlobalTemplateDraft() {
   // for a change made and saved in one go.
   const saveNewVersion = useCallback(async ({ note = '', config: given = null } = {}) => {
     if (!templateId) return { ok: false, error: 'Global Settings not loaded yet' };
-    const toSave = given ? withAllHeaderIds(withAllMarketplaceHeaders(withMarketplaceHeaderLinks(given))) : config;
+    const toSave = given ? withRules(given) : config;
     setSaving(true);
     try {
       const res = await saveDraftVersion(templateId, { config: toSave, note });

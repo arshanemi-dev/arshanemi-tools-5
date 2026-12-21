@@ -6,7 +6,6 @@ import { detectPlatform, getPlatform, pickBestTab } from '@/data/platforms/index
 import { normHeader } from '@/data/platforms/canonical';
 import { matchSlotHeaders } from '@/lib/sheet/matchSlotHeaders';
 import { slotExtractedHeaders } from '@/lib/profitLoss/marketplaceHeaders';
-import { normalizeOrderId } from '@/lib/profitLoss/resolveTemplate';
 import { RESERVED_HEADER_IDS, isReservedHeaderId } from '@/data/templateSchema';
 import { useToast } from '@/components/admin/Toast';
 
@@ -109,13 +108,11 @@ export default function SheetDebugFilePanel({ record, slot = null, headers = [],
     let withOrderId = 0;
     let withTxnId = 0;
     const exact = new Set();
-    const normalized = new Set();
     for (const r of activeTab.rows) {
       const orderVal = String(r[orderMappedHere] ?? '').trim();
       if (!orderVal) continue;
       withOrderId += 1;
       exact.add(orderVal);
-      normalized.add(normalizeOrderId(orderVal));
       const txnVal = txnMappedHere ? String(r[txnMappedHere] ?? '').trim() : '';
       if (txnVal) withTxnId += 1;
     }
@@ -125,7 +122,6 @@ export default function SheetDebugFilePanel({ record, slot = null, headers = [],
       totalRows: activeTab.rows.length,
       withOrderId,
       distinctExact: exact.size,
-      distinctNormalized: normalized.size,
       withTxnId,
     };
   }, [activeTab, headers, slot]);
@@ -353,7 +349,6 @@ export default function SheetDebugFilePanel({ record, slot = null, headers = [],
                   <Stat label="Rows in this sheet" value={uniquenessPreview.totalRows} />
                   <Stat label="Rows with Order Id" value={uniquenessPreview.withOrderId} />
                   <Stat label="Distinct Order Ids" value={uniquenessPreview.distinctExact} />
-                  <Stat label="Distinct (ignoring _1/_2 suffix)" value={uniquenessPreview.distinctNormalized} />
                   {uniquenessPreview.hasTxnMapping && (
                     <Stat label="Rows with Transaction Id" value={uniquenessPreview.withTxnId} />
                   )}
