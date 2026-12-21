@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isOwnIdHeader, resolveTemplate } from '../lib/profitLoss/resolveTemplate.js';
+import { tableTotals } from '../lib/profitLoss/tableTotals.js';
 import { RESERVED_HEADER_IDS } from '../data/templateSchema.js';
 
 // SKU1 sold in 2 accounts × 4 sizes, 3 orders each → 24 sheet rows.
@@ -90,6 +91,20 @@ test('a row with no value at a level ("(No Order Id)") is hidden', () => {
   ];
   const ov = resolveTemplate(config([RESERVED_HEADER_IDS.orderId], []), { canonicalRows: some }).overviews.ov;
   assert.deepEqual(ov.tree.map((n) => n.value), ['O1']);
+});
+
+test('an order not paid yet stays in the table: its Total is the Title Card\'s number', () => {
+  const txn = { id: RESERVED_HEADER_IDS.transactionId, name: 'Transaction-Id', type: 'text' };
+  const all = { id: 'hdr_all', name: 'All Orders', type: 'formula', format: 'int', formula: `COUNTUNIQUE([${H.order.name}])` };
+  const row = (id, settlementId, sku = 'SKU1') => ({ rowId: id, company: 'A', sku, platform: 'meesho', orderDate: '2026-10-01', orderId: id, settlementId, meta: {} });
+  const list = [row('O1', 'T1'), row('O2', ''), row('O3', '', 'SKU2'), row('O4', 'T4', '—'), { ...row('', ''), rowId: 'x' }]; // O4: paid, no SKU · the last: no order, no transaction
+  const base = config(['hdr_sku', RESERVED_HEADER_IDS.orderId, txn.id], ['hdr_all']);
+  const cfg = { ...base, headers: [...base.headers.filter((h) => h.id !== txn.id), txn, all] };
+  const r = resolveTemplate(cfg, { canonicalRows: list });
+  assert.equal(r.aggregate['All Orders'], 4);
+  assert.equal(tableTotals(cfg.headers, r.overviews.ov.tree, ['hdr_all']).hdr_all.raw, 4);
+  const orders = r.overviews.ov.tree.flatMap((n) => n.children);
+  assert.deepEqual(orders.map((n) => [n.value, n.children.length]), [['O4', 1], ['O1', 1], ['O2', 0], ['O3', 0]]); // unpaid: nothing more to open
 });
 
 test('Order Id shown → split per order too (24 rows)', () => {
