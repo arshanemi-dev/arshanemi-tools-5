@@ -62,6 +62,7 @@ import TemplatesLoadError from './TemplatesLoadError';
 import UploadProgress, { SavingRowsLine } from './UploadProgress';
 import TitleCardDrillBar from './TitleCardDrillBar';
 import { TitleCardLinkContext } from './titleCardLink';
+import { ShowFormulasContext } from './showFormulas';
 import MissingCostNotice from './MissingCostNotice';
 const HistoryDrawer = dynamic(() => import('./HistoryDrawer'));
 const RulesPage = dynamic(() => import('./RulesPage'));
@@ -731,8 +732,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     // Transactions shows a Review pick by patching its own rows (below), so
     // the pick doesn't make it resolve everything again.
     config, rows: showTransactions && !reviewInFormulas ? canonicalRows : reviewedRows, skuCosts, options: viewOptions,
-    activeTabId, parts: viewParts, transactions: showTransactions, rules: rulesOpen,
-  }), [config, canonicalRows, reviewedRows, reviewInFormulas, skuCosts, viewOptions, activeTabId, viewParts, showTransactions, rulesOpen]);
+    activeTabId, parts: viewParts, transactions: showTransactions, rules: rulesOpen && canManageTemplates,
+  }), [config, canonicalRows, reviewedRows, reviewInFormulas, skuCosts, viewOptions, activeTabId, viewParts, showTransactions, rulesOpen, canManageTemplates]);
   const computed = useCalculation(calculations, 'view', viewInput, EMPTY_VIEW, !merged.pending && !merged.error);
   const { resolved } = computed.value;
   // Above the table: orders with no Product Cost.
@@ -1306,6 +1307,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   }
 
   return (
+    <ShowFormulasContext.Provider value={canManageTemplates}>
     <TitleCardLinkContext.Provider value={cardLink}>
     <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden px-2">
@@ -1322,10 +1324,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           <DashboardTabBar
             strip={visibleStrip}
             overviewIds={overviewIds}
-            activeKey={rulesOpen ? null : activeTabId}
+            activeKey={rulesOpen && canManageTemplates ? null : activeTabId}
             onSelect={(id) => { setRulesOpen(false); setPreferredTabId(id); }}
-            rulesActive={rulesOpen}
-            onOpenRules={() => setRulesOpen(true)}
+            rulesActive={rulesOpen && canManageTemplates}
+            onOpenRules={canManageTemplates ? () => setRulesOpen(true) : null}
             showTemplateSettings={canManageTemplates}
             onOpenTemplateSettings={openTemplateSettings}
             showPositions={loggedIn}
@@ -1456,7 +1458,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
             {/* Even with nothing uploaded yet, the active tab's title cards /
                 graphs / table headers render from the template config in
                 their zero/empty state — only the rows are empty. */}
-            {rulesOpen && !drillTab ? (
+            {rulesOpen && canManageTemplates && !drillTab ? (
               <RulesPage
                 config={config}
                 marketplaces={templates}
@@ -1575,5 +1577,6 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
 
     </div>
     </TitleCardLinkContext.Provider>
+    </ShowFormulasContext.Provider>
   );
 }

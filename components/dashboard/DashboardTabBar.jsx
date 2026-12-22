@@ -47,7 +47,8 @@ export default function DashboardTabBar({
   showTransactions = false,
   transactionsActive = false,
   onOpenTransactions,
-  // How every filter, tab and header works (RulesPage) — for everyone.
+  // How every filter, tab and header works (RulesPage) — master_admin /
+  // granted users only, like Template Settings (null = no Rules button).
   rulesActive = false,
   onOpenRules = null,
 }) {

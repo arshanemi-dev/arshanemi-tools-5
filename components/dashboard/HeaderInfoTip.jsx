@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
+import { useShowFormulas } from './showFormulas';
 
 const GAP = 6; // px between the ⓘ and the panel
 const EDGE = 8; // px kept clear of the viewport's edges
@@ -21,9 +22,11 @@ const CLOSE_DELAY = 150; // ms — time to move the pointer from the ⓘ onto th
 // dashboard tables' white icon pill (ColumnHeaderCell) — solid while open.
 // `formulas` = [{ label, text }] — how it is worked out (a column's formula,
 // a Title Card's main and sub value), shown under the Description; either
-// may be there without the other.
+// may be there without the other. The formulas show only to master_admin /
+// granted users (showFormulas.js); with nothing left to show there is no ⓘ.
 export default function HeaderInfoTip({ label, text, formulas = [], onDark = true, highlight = false, onOpenChange }) {
-  const shownFormulas = (formulas || []).filter((f) => String(f?.text || '').trim());
+  const showFormulas = useShowFormulas();
+  const shownFormulas = showFormulas ? (formulas || []).filter((f) => String(f?.text || '').trim()) : [];
   const btnRef = useRef(null);
   const panelRef = useRef(null);
   const timer = useRef(null);
@@ -79,6 +82,8 @@ export default function HeaderInfoTip({ label, text, formulas = [], onDark = tru
       document.removeEventListener('pointerdown', onDoc);
     };
   }, [open, onOpenChange]);
+
+  if (!String(text || '').trim() && !shownFormulas.length) return null;
 
   return (
     <>
