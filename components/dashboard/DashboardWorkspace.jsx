@@ -31,7 +31,7 @@ import { stripSectionOf } from '@/lib/profitLoss/positionDraft';
 import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
-import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
+import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, sheetCostChanges, staleAccountCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { accountsMarketplace, accountsOnTab } from '@/lib/profitLoss/tabMarketplace';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
 import { DATE_BASIS, readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
@@ -430,10 +430,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // marketplace (createBrand). The old preferences.brands list isn't read —
   // it kept showing brands deleted in Account Names.
   const [savedCompanies, setSavedCompanies] = useState([]);
+  // true once the list has really loaded — only then may an account missing
+  // from it be treated as deleted (SKU Cost download, stale cost cleanup).
+  const [companiesLoaded, setCompaniesLoaded] = useState(false);
   useEffect(() => {
     if (!loggedIn) return;
     listCompanies().then(({ ok, data }) => {
-      if (ok && Array.isArray(data?.companies)) setSavedCompanies(data.companies);
+      if (ok && Array.isArray(data?.companies)) { setSavedCompanies(data.companies); setCompaniesLoaded(true); }
     });
   }, [loggedIn]);
   const activeMarketplaceName = config.marketplace?.name || activeMarketplace?.marketplaceName || '';
@@ -905,7 +908,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       // Record this Marketplace x Brand combo in the backend the moment it's
       // actually used — fire-and-forget, never blocks the upload; a brand
       // already-known to this table just gets its updated_at bumped.
-      if (loggedIn) saveCompany({ marketplace: marketplaceName, brand }).catch(() => {});
+      // Added to the list here too, so its costs are never taken for a
+      // deleted account's (staleAccountCosts).
+      if (loggedIn) {
+        saveCompany({ marketplace: marketplaceName, brand })
+          .then(({ ok, data }) => { if (ok && data?.company) setSavedCompanies((prev) => [...prev.filter((c) => c.id !== data.company.id), data.company]); })
+          .catch(() => {});
+      }
       const added = [];
       for (const [fileIndex, file] of [...files].entries()) {
         if (fileIndex) {
@@ -1037,6 +1046,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     if (all) addToast(`${String(text).trim()} applied to all ${skus.length} row${skus.length === 1 ? '' : 's'}`);
   }, [onCostFill, repriceOrders, restoring, restoreError, addToast]);
 
+  // Costs still saved for an account that is gone (deleted before deleting
+  // an account took its costs along) are deleted once both lists are here —
+  // skuCosts.js staleAccountCosts. An empty account list deletes nothing.
+  useEffect(() => {
+    // Wait for the saved rows too: an account that still has orders here
+    // (one just uploaded, before its account row is back) keeps its costs.
+    if (!companiesLoaded || restoring || restoreError || !savedCompanies.length) return;
+    const inRows = new Set(canonicalRows.map((r) => String(r?.company ?? '').trim()).filter(Boolean));
+    const stale = staleAccountCosts(skuCosts, [...savedCompanies.map((c) => c.company), ...inRows]);
+    if (Object.keys(stale).length) repriceOrders(applyCostSheet(stale));
+  }, [companiesLoaded, savedCompanies, skuCosts, applyCostSheet, repriceOrders, restoring, restoreError, canonicalRows]);
+
   const onUploadSkuCost = useCallback(async (file) => {
     if (!file) return;
     setDebugFile(file);
@@ -1049,27 +1070,32 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       // doesn't list keeps its costs, an emptied cell clears that one cost.
       // Saved for a signed-in user, the same as a typed cost — and the
       // orders those costs cover are priced again (repriceOrders).
-      repriceOrders(applyCostSheet(costs));
+      // Only what the sheet really changes (sheetCostChanges): a row left
+      // showing the price it already uses saves nothing.
+      const changes = sheetCostChanges(costs, skuCosts);
+      const changed = Object.keys(changes).length;
+      repriceOrders(applyCostSheet(changes));
       const skipped = unread ? ` · ${unread} cell${unread === 1 ? ' isn’t a number' : 's aren’t numbers'} — left as before` : '';
-      addToast(count ? `Loaded costs for ${count} SKU${count === 1 ? '' : 's'}${skipped}` : `SKU Cost sheet read — it has no costs filled in${skipped}`, count ? 'success' : 'error');
+      if (changed) addToast(`Prices changed for ${changed} row${changed === 1 ? '' : 's'}${skipped}`, 'success');
+      else addToast(count ? `SKU Cost sheet read — no price was changed${skipped}` : `SKU Cost sheet read — it has no costs filled in${skipped}`, count ? 'success' : 'error');
     } catch (error) {
       addToast(`Could not read SKU costs: ${error.message}`, 'error');
     } finally {
       setBusy(false);
     }
-  }, [addToast, applyCostSheet, repriceOrders, calculations]);
+  }, [addToast, applyCostSheet, repriceOrders, calculations, skuCosts]);
 
   const onDownloadSkuTemplate = useCallback(async () => {
-    // The active marketplace's part only: every SKU, SKU + Size and SKU +
-    // Account Name its rows have (a size in one account only once it has a
-    // price of its own), with its costs — skuCosts.js marketplaceCostSheet.
-    // Named the way uploads tag rows ("Meesho_<Brand>").
+    // The active marketplace's part only: one row per SKU + Size + Account
+    // Name its orders have, each with the price it uses now; accounts no
+    // longer in Account Names are left out — skuCosts.js marketplaceCostSheet.
     const marketplaceName = config.marketplace?.name || 'Marketplace';
     const readSize = sizeReader(sizeHeader, readHeaderFromRow);
-    const { keys, costs } = marketplaceCostSheet(canonicalRows, skuCosts, marketplaceName, readSize);
+    const accounts = companiesLoaded ? savedCompanies.map((c) => c.company) : null;
+    const { keys, costs } = marketplaceCostSheet(canonicalRows, skuCosts, marketplaceName, readSize, { accounts });
     try { await downloadSkuCostTemplate(keys, costs, { marketplace: marketplaceName }); }
     catch { addToast('Could not download the SKU cost template', 'error'); }
-  }, [canonicalRows, skuCosts, addToast, sizeHeader, config]);
+  }, [canonicalRows, skuCosts, addToast, sizeHeader, config, companiesLoaded, savedCompanies]);
 
   const resetFilters = () => {
     const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement };
