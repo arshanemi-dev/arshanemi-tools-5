@@ -32,6 +32,7 @@ import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 import { rowsFromDate } from '@/lib/profitLoss/uploadFromDate';
+import { meeshoOrderSlots, meeshoUploadRows } from '@/lib/profitLoss/meeshoRules';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, sheetCostChanges, staleAccountCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { accountsMarketplace, accountsOnTab } from '@/lib/profitLoss/tabMarketplace';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
@@ -734,6 +735,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     return !!tab && PLAIN_DATE_TABS.test(String(tab.name || ''));
   }, [config.tabs, config.overviewTabs, activeTabId]);
 
+  // Meesho's Order File button ids — its Upload tab lines come from those
+  // rows only (meeshoRules.js). Held as a string: only a change recomputes.
+  const meeshoOrderSlotKey = useMemo(() => meeshoOrderSlots(templates).join('\u0000'), [templates]);
+  const meeshoUpload = useMemo(
+    () => (uploadTab && activeTabId === uploadTab.id ? { orderSlots: meeshoOrderSlotKey ? meeshoOrderSlotKey.split('\u0000') : [] } : null),
+    [uploadTab, activeTabId, meeshoOrderSlotKey],
+  );
   const viewOptions = useMemo(() => ({
     dateFrom: applied.dateRange.from,
     dateTo: applied.dateRange.to,
@@ -745,7 +753,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     rowKeyIds: tableView ? tableView.rowKeyIds : [],
     // The open normal tab's headers — only they are worked out for its rows.
     tableHeaderIds: tableView ? tableView.ids : null,
-  }), [applied, overviewHeaderIds, tableView, plainDatesTab, accountsMp]);
+    // The Upload tab: Meesho lines from Order File rows with a Size only.
+    meeshoUpload,
+  }), [applied, overviewHeaderIds, tableView, plainDatesTab, accountsMp, meeshoUpload]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
@@ -1121,10 +1131,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     const marketplaceName = config.marketplace?.name || 'Marketplace';
     const readSize = sizeReader(sizeHeader, readHeaderFromRow);
     const accounts = companiesLoaded ? savedCompanies.map((c) => c.company) : null;
-    const { keys, costs } = marketplaceCostSheet(canonicalRows, skuCosts, marketplaceName, readSize, { accounts });
+    // Meesho: the same lines as its Upload tab — Order File rows with a Size (meeshoRules.js).
+    const sheetRows = meeshoUploadRows(canonicalRows, { orderSlots: meeshoOrderSlotKey ? meeshoOrderSlotKey.split('\u0000') : [], sizeOf: readSize });
+    const { keys, costs } = marketplaceCostSheet(sheetRows, skuCosts, marketplaceName, readSize, { accounts });
     try { await downloadSkuCostTemplate(keys, costs, { marketplace: marketplaceName }); }
     catch { addToast('Could not download the SKU cost template', 'error'); }
-  }, [canonicalRows, skuCosts, addToast, sizeHeader, config, companiesLoaded, savedCompanies]);
+  }, [canonicalRows, skuCosts, addToast, sizeHeader, config, companiesLoaded, savedCompanies, meeshoOrderSlotKey]);
 
   const resetFilters = () => {
     const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement };
