@@ -65,6 +65,7 @@ export default function OverviewTreeTable({
   // Every header of the template — what a ratio formula's Total reads
   // (lib/profitLoss/tableTotals.js); defaults to just the columns shown.
   headers = null,
+  defaultFilters = null,
   // The Overview tab's own Total-row rules (tableTotals.js).
   totalRules = null,
   // The Overview tab's own header colours (headerColors.js) — its hierarchy
@@ -84,7 +85,9 @@ export default function OverviewTreeTable({
     : firstColumnSort(TREE_COL);
   const sortKey = sort.key;
   const sortDir = sort.dir;
-  const [filters, setFilters] = useState({}); // { [columnKey]: { values, min, max } | null }
+  // `defaultFilters` = the tab's starting filters (defaultTabFilters.js) — the
+  // table is made fresh for each tab, so they apply each time it opens.
+  const [filters, setFilters] = useState(() => defaultFilters || {}); // { [columnKey]: { values, min, max } | null }
   const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);

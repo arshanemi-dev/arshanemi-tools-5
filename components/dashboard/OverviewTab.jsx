@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useMemo, useState } from 'react';
+import { defaultTabFilters } from '@/lib/profitLoss/defaultTabFilters';
 import { createPortal } from 'react-dom';
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, PanelLeftOpen } from 'lucide-react';
 import KpiCardRow from './KpiCardRow';
@@ -287,6 +288,7 @@ export default function OverviewTab({ config, tab, resolved, hiddenColumnIds = n
               totalRules={tab?.totals || null}
               headerColors={tab?.headerColors || null}
               review={review}
+              defaultFilters={defaultTabFilters(tab, config.headers)}
             />
           </div>
         </div>

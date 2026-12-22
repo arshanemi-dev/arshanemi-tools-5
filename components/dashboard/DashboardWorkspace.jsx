@@ -31,6 +31,7 @@ import { stripSectionOf } from '@/lib/profitLoss/positionDraft';
 import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
+import { rowsFromDate } from '@/lib/profitLoss/uploadFromDate';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, sheetCostChanges, staleAccountCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { accountsMarketplace, accountsOnTab } from '@/lib/profitLoss/tabMarketplace';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
@@ -122,6 +123,21 @@ function readPickedMarketplace() {
   } catch {
     return null;
   }
+}
+// The toolbar's From Date (uploadFromDate.js), kept on this device.
+const UPLOAD_FROM_DATE_KEY = 'pl-upload-from-date';
+function readUploadFromDate() {
+  try {
+    return typeof window === 'undefined' ? '' : window.localStorage.getItem(UPLOAD_FROM_DATE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+function rememberUploadFromDate(day) {
+  try {
+    if (day) window.localStorage.setItem(UPLOAD_FROM_DATE_KEY, day);
+    else window.localStorage.removeItem(UPLOAD_FROM_DATE_KEY);
+  } catch { /* no storage — just not remembered */ }
 }
 function rememberPickedMarketplace(id) {
   try {
@@ -375,6 +391,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // which one is currently picked is not saved. A brand is the user's, not a
   // marketplace's: switching marketplace keeps it (lib/profitLoss/brands.js).
   const [selectedBrand, setSelectedBrand] = useState(null);
+  // From Date: an upload's rows dated before it aren't added (rowsFromDate).
+  const [uploadFromDate, setUploadFromDateState] = useState('');
+  useEffect(() => { setUploadFromDateState(readUploadFromDate()); }, []);
+  const setUploadFromDate = useCallback((day) => {
+    setUploadFromDateState(day || '');
+    rememberUploadFromDate(day || '');
+  }, []);
 
   // ── view ────────────────────────────────────────────────────────────────
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -916,6 +939,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           .catch(() => {});
       }
       const added = [];
+      let skippedOld = 0; // rows dated before the From Date
       for (const [fileIndex, file] of [...files].entries()) {
         if (fileIndex) {
           setUploadStage((s) => s && { ...s, fileIndex, fileName: file.name });
@@ -946,6 +970,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         }
         const fileId = crypto.randomUUID();
         for (const part of res.parts) {
+          // From Date filled: rows dated before it are left out (uploadFromDate.js).
+          const { rows: partRows, skipped } = rowsFromDate(part.rows, uploadFromDate);
+          skippedOld += skipped;
+          if (!partRows.length) continue;
           added.push({
             id: `${fileId}:${part.sheetName}`,
             slotId,
@@ -953,10 +981,11 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
             mergeKey: res.parts.length > 1 ? `${slotId}::${part.sheetName}` : slotId,
             fileName: res.parts.length > 1 ? `${file.name} › ${part.sheetName}` : file.name,
             platform: part.platform,
-            rows: part.rows,
+            rows: partRows,
           });
         }
       }
+      if (skippedOld) addToast(`${skippedOld} row${skippedOld === 1 ? '' : 's'} dated before ${uploadFromDate} not added (From Date)`, added.length ? 'success' : 'error');
       if (added.length) {
         // Refused (not enough coins, past the guest limit) → its alert says
         // why and nothing from this upload is added.
@@ -1001,7 +1030,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       // went in (every file was turned down — the toasts say why): no window.
       setUploadStage((s) => (s && landed ? { ...s, step: loggedIn ? 'saving' : 'done' } : null));
     }
-  }, [addToast, config, writeConfig, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader]);
+  }, [addToast, config, writeConfig, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader, uploadFromDate]);
 
   // The window closes by itself a moment after its last step is done — a
   // failed save keeps it open (it offers Try again), and so does one still
@@ -1373,6 +1402,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           onCreateBrand={(name) => { if (loggedIn) createBrand(name); else requireLogin(); }}
           canCreateBrand={loggedIn}
           onCreateBrandBlocked={requireLogin}
+          fromDate={uploadFromDate}
+          onFromDateChange={setUploadFromDate}
           fileSlots={config.fileSlots || []}
           onUpload={onUpload}
           onUploadSkuCost={onUploadSkuCost}

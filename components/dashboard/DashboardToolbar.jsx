@@ -1,6 +1,6 @@
 'use client';
 
-import { Download, Upload } from 'lucide-react';
+import { CalendarDays, Download, Upload, X } from 'lucide-react';
 import MarketplacePicker from './MarketplacePicker';
 import BrandPicker from './BrandPicker';
 import IconButton, { FileIconButton } from './IconButton';
@@ -34,6 +34,10 @@ export default function DashboardToolbar({
   onCreateBrand,
   canCreateBrand = true,
   onCreateBrandBlocked,
+  // The From Date box (lib/profitLoss/uploadFromDate.js): filled, an
+  // upload's rows dated before it aren't added. 'YYYY-MM-DD' or ''.
+  fromDate = '',
+  onFromDateChange,
   fileSlots = [],
   onUpload,
   onUploadSkuCost,
@@ -47,6 +51,10 @@ export default function DashboardToolbar({
   search = null,
 }) {
   const uploadsReady = !!brand;
+  // Order files first, then payment / settlement files — each group keeps
+  // its Template Settings order (Meesho's is set up Payment File, Order File).
+  const isOrderSlot = (slot) => /order/i.test(String(slot?.label ?? ''));
+  const slots = [...fileSlots.filter(isOrderSlot), ...fileSlots.filter((s) => !isOrderSlot(s))];
   return (
     <div className="border-b border-divider bg-background">
       <div className="flex w-full flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6 lg:px-10">
@@ -54,10 +62,33 @@ export default function DashboardToolbar({
           <>
             <MarketplacePicker templates={templates} activeId={activeTemplateId} onChange={onSelectTemplate} />
             <BrandPicker brands={brands} value={brand} onChange={onBrandChange} onCreate={onCreateBrand} canCreate={canCreateBrand} onCreateBlocked={onCreateBrandBlocked} />
+            {onFromDateChange && (
+              <label
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors ${
+                  fromDate ? 'border-accent bg-accent/5 text-foreground' : 'border-divider-light bg-background text-muted'
+                }`}
+                title={fromDate ? `Only rows dated ${fromDate} or later are added from the next uploads` : 'Select From Date — rows dated before it are not added when you upload'}
+              >
+                <CalendarDays size={14} className="shrink-0" />
+                <span className="whitespace-nowrap">From Date</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => onFromDateChange(e.target.value)}
+                  aria-label="Select From Date"
+                  className="bg-transparent text-sm text-foreground outline-none"
+                />
+                {fromDate && (
+                  <button type="button" onClick={() => onFromDateChange('')} title="Clear From Date — add every row again" aria-label="Clear From Date" className="text-subtle hover:text-foreground">
+                    <X size={13} />
+                  </button>
+                )}
+              </label>
+            )}
 
             <span className="mx-1 h-6 w-px bg-divider" />
 
-            {fileSlots.map((slot) => (
+            {slots.map((slot) => (
               <FileIconButton
                 key={slot.id}
                 icon={Upload}

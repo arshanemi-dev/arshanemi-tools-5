@@ -40,7 +40,8 @@ const sameCost = (text, value) => (isBlank(text) ? !Number.isFinite(value) : asN
 // hovered (or the box focused): this box's value into every row's box of the
 // column, on every page. Its place is always kept, so nothing moves when it
 // appears; not there for an empty box (it would clear the whole column) or a
-// Master SKU (every SKU under one master is never meant).
+// Master SKU (every SKU under one master is never meant), nor for Product
+// Cost ('cogs' — each SKU's own price; asked on 2026-12-22).
 // `text` = a text field (the Master SKU): any text is taken as typed, and
 // the box is wider.
 // `hint` = the tooltip: where the value is saved, or — nothing saved — what
@@ -86,7 +87,7 @@ export default function CostCell({ value, onCommit, label, dirty = false, fill =
     fill.start(e, { field: fill.col, text: text ?? saved });
   };
 
-  const canApplyAll = fillable && !!fill.all && !isText;
+  const canApplyAll = fillable && !!fill.all && !isText && fill.col !== 'cogs';
   const applyAll = () => {
     const value = text ?? saved;
     flush();
