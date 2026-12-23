@@ -141,3 +141,34 @@ test('only Meesho_Customer Return takes the new formula', () => {
   assert.equal(out.headers.find((h) => h.id === 'hdr_fk_ret').formula, 'FK');
   assert.equal(out.headers.find((h) => h.id === MEESHO_RETURN_FLAG.id).isHidden, true);
 });
+
+// Rule 6: Unsettled — not paid, and neither Cancelled nor RTO.
+const { MEESHO_UNSETTLED_AMOUNT_FORMULA, MEESHO_UNSETTLED_ORDER_FORMULA } = await import('../lib/profitLoss/meeshoRules.js');
+const { evaluateFormula } = await import('../lib/profitLoss/formula.js');
+
+test('Unsettled leaves out Cancelled and RTO lines, and paid lines', () => {
+  const lines = [
+    ['A1', '', 'DELIVERED', 300], // not paid: counted
+    ['A2', '', 'DOOR_STEP_EXCHANGED', 200], // not paid: counted
+    ['A3', '', 'CANCELLED', 999],
+    ['A4', '', 'RTO_COMPLETE', 999],
+    ['A5', '', 'RTO', 999],
+    ['A6', 'AXIS1', 'Delivered', 999], // paid
+  ].map(([id, txn, st, price]) => ({ 'Account Name': 'Meesho_Freelax', 'Order-Id': id, 'Transaction-Id': txn, Meesho_Status: st, 'Meesho_Listing Price': price }));
+  const refs = ['Account Name', 'Order-Id', 'Transaction-Id', 'Meesho_Status', 'Meesho_Listing Price'];
+  assert.equal(evaluateFormula(MEESHO_UNSETTLED_AMOUNT_FORMULA, {}, refs, lines), 500);
+  assert.equal(evaluateFormula(MEESHO_UNSETTLED_ORDER_FORMULA, {}, refs, lines), 2);
+});
+
+test('only Meesho’s Unsettled headers take the new formulas', () => {
+  const our = (id, name) => ({ id, name, type: 'number' });
+  const sub = (id, name, base, mp) => ({ id, name, type: 'formula', formula: 'OLD', marketplaceLink: { headerId: base, marketplaceId: mp } });
+  const out = withMeeshoHeaders({ ...config, headers: [...config.headers,
+    our('hdr_ua', 'Unsettled Amount'), our('hdr_uo', 'Unsettled Order'),
+    sub('me_ua', 'Meesho_Unsettled Amount', 'hdr_ua', 'mp_me'), sub('me_uo', 'Meesho_Unsettled Order', 'hdr_uo', 'mp_me'),
+    sub('fk_ua', 'Flipkart_Unsettled Amount', 'hdr_ua', 'mp_fk')] });
+  const f = (id) => out.headers.find((h) => h.id === id).formula;
+  assert.equal(f('me_ua'), MEESHO_UNSETTLED_AMOUNT_FORMULA);
+  assert.equal(f('me_uo'), MEESHO_UNSETTLED_ORDER_FORMULA);
+  assert.equal(f('fk_ua'), 'OLD');
+});
