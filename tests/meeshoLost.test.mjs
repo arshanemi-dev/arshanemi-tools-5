@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { meeshoStatusSetup, meeshoLostOrders, withMeeshoLost, MEESHO_LOST } from '../lib/profitLoss/meeshoRules.js';
+import { meeshoStatusSetup, meeshoLostOrders, withMeeshoLost, withMeeshoRules, withMeeshoExchangeHeader, meeshoExchangeOrders, MEESHO_LOST, MEESHO_EXCHANGE_FLAG, MEESHO_EXCHANGE_FORMULA } from '../lib/profitLoss/meeshoRules.js';
 import { readHeaderFromRow } from '../lib/profitLoss/resolveTemplate.js';
 
 // Meesho Rules 2 and 3 (meeshoRules.js): LOST in the Order File is Lost;
@@ -75,4 +75,41 @@ test('only Meesho rows, and the same Order Id in two accounts is two orders', ()
 test('no Lost order: the very same rows come back', () => {
   const rows = [row('J', { own: 'DELIVERED', pay: 'Delivered', settlement: 250 })];
   assert.equal(withMeeshoLost(rows, setup, readers), rows);
+});
+
+// Rule 4: Exchange — the Meesho Exchange header only.
+const exchangeIds = (rows) => [...meeshoExchangeOrders(rows, setup, readers)].map((k) => k.split('\u0000')[1]).sort();
+
+test('Exchange: Payment File Exchange OR Order File DOOR_STEP_EXCHANGED', () => {
+  assert.deepEqual(exchangeIds([row('K', { own: 'DELIVERED', pay: 'Exchange', settlement: 112 })]), ['K']); // payment says it
+  // 337235806179107585_1: Payment File Return (₹-314), Order File DOOR_STEP_EXCHANGED.
+  assert.deepEqual(exchangeIds([row('L', { own: 'DELIVERED', pay: 'Return', settlement: -314 }), row('L', { own: 'DOOR_STEP_EXCHANGED', pay: 'Return' })]), ['L']);
+  assert.deepEqual(exchangeIds([row('M', { own: 'DELIVERED', pay: 'Return', settlement: -314 })]), []); // neither
+});
+
+test('Exchange marks every row of the order, and leaves Meesho_Status as it is', () => {
+  const rows = [row('L', { own: 'DELIVERED', pay: 'Return', settlement: -314 }), row('L', { own: 'DOOR_STEP_EXCHANGED', pay: 'Return' })];
+  const out = withMeeshoRules(rows, setup, readers);
+  const flag = { id: MEESHO_EXCHANGE_FLAG.id, name: MEESHO_EXCHANGE_FLAG.name, type: 'text' };
+  assert.deepEqual(out.map((r) => readHeaderFromRow(flag, r)), ['Yes', 'Yes']);
+  assert.deepEqual(out.map((r) => readHeaderFromRow(status, r)), ['Return', 'Return']); // Customer Return still counts it
+});
+
+test('a Lost order that is also an Exchange gets both marks', () => {
+  const out = withMeeshoRules([row('N', { own: 'LOST', pay: 'Exchange', settlement: 100 })], setup, readers);
+  assert.equal(readHeaderFromRow(status, out[0]), MEESHO_LOST);
+  assert.equal(out[0].fixedValues[MEESHO_EXCHANGE_FLAG.id], 'Yes');
+});
+
+test('Meesho’s Exchange header counts the hidden mark; other headers are not touched', () => {
+  const exchangeOur = { id: 'hdr_exchange', name: 'Exchange', type: 'number' };
+  const meeshoExchange = { id: 'hdr_me_ex', name: 'Meesho_Exchange', type: 'formula', formula: 'COUNTUNIQUE([Order-Id], [Meesho_Status], "*exchange*")', marketplaceLink: { headerId: 'hdr_exchange', marketplaceId: 'mp_me' } };
+  const flipkartExchange = { id: 'hdr_fk_ex', name: 'Flipkart_Exchange', type: 'formula', formula: 'X', marketplaceLink: { headerId: 'hdr_exchange', marketplaceId: 'mp_fk' } };
+  const cfg = { ...config, headers: [...config.headers, exchangeOur, meeshoExchange, flipkartExchange] };
+  const out = withMeeshoExchangeHeader(cfg);
+  assert.equal(out.headers.find((h) => h.id === 'hdr_me_ex').formula, MEESHO_EXCHANGE_FORMULA);
+  assert.equal(out.headers.find((h) => h.id === 'hdr_fk_ex').formula, 'X');
+  assert.equal(out.headers.find((h) => h.id === MEESHO_EXCHANGE_FLAG.id).isHidden, true);
+  assert.equal(withMeeshoExchangeHeader(cfg), out); // the same config each time — caches still hit
+  assert.equal(withMeeshoExchangeHeader(config), config); // no Meesho Exchange header: nothing changes
 });
