@@ -142,17 +142,18 @@ test('only Meesho_Customer Return takes the new formula', () => {
   assert.equal(out.headers.find((h) => h.id === MEESHO_RETURN_FLAG.id).isHidden, true);
 });
 
-// Rule 6: Unsettled — not paid, and neither Cancelled nor RTO.
+// Rule 6: Unsettled — not paid, and not Cancelled, RTO or Return.
 const { MEESHO_UNSETTLED_AMOUNT_FORMULA, MEESHO_UNSETTLED_ORDER_FORMULA } = await import('../lib/profitLoss/meeshoRules.js');
 const { evaluateFormula } = await import('../lib/profitLoss/formula.js');
 
-test('Unsettled leaves out Cancelled and RTO lines, and paid lines', () => {
+test('Unsettled leaves out Cancelled, RTO, RTO_COMPLETE and Return lines, and paid lines', () => {
   const lines = [
     ['A1', '', 'DELIVERED', 300], // not paid: counted
     ['A2', '', 'DOOR_STEP_EXCHANGED', 200], // not paid: counted
     ['A3', '', 'CANCELLED', 999],
     ['A4', '', 'RTO_COMPLETE', 999],
     ['A5', '', 'RTO', 999],
+    ['A7', '', 'Return', 999],
     ['A6', 'AXIS1', 'Delivered', 999], // paid
   ].map(([id, txn, st, price]) => ({ 'Account Name': 'Meesho_Freelax', 'Order-Id': id, 'Transaction-Id': txn, Meesho_Status: st, 'Meesho_Listing Price': price }));
   const refs = ['Account Name', 'Order-Id', 'Transaction-Id', 'Meesho_Status', 'Meesho_Listing Price'];
@@ -171,4 +172,39 @@ test('only Meesho’s Unsettled headers take the new formulas', () => {
   assert.equal(f('me_ua'), MEESHO_UNSETTLED_AMOUNT_FORMULA);
   assert.equal(f('me_uo'), MEESHO_UNSETTLED_ORDER_FORMULA);
   assert.equal(f('fk_ua'), 'OLD');
+});
+
+// Rule 6, by the whole order: a payment on any row settles every row.
+const { meeshoPaidOrders, MEESHO_PAID_FLAG } = await import('../lib/profitLoss/meeshoRules.js');
+
+test('an order paid on any row: every row of it is marked paid', () => {
+  // 336762649296713220_1: its Order File line saved apart from its payment.
+  const line = { ...row('V', { own: 'DOOR_STEP_EXCHANGED' }), txn: '' };
+  const payment = { ...row('V', { pay: 'Exchange', settlement: 121.43 }), txn: 'AXISCN1505868087' };
+  const unpaid = { ...row('W', { own: 'DELIVERED' }), txn: '' };
+  const rs = { ...readers, txnOf: (r) => r.txn };
+  assert.deepEqual([...meeshoPaidOrders([line, payment, unpaid], rs)].map((k) => k.split('\u0000')[1]), ['V']);
+  const out = withMeeshoRules([line, payment, unpaid], setup, rs);
+  assert.deepEqual(out.map((r) => r.fixedValues?.[MEESHO_PAID_FLAG.id] ?? ''), ['Yes', 'Yes', '']);
+});
+
+test('Unsettled leaves out a line whose order is paid on another row', () => {
+  const refs = ['Account Name', 'Order-Id', 'Transaction-Id', MEESHO_PAID_FLAG.name, 'Meesho_Status', 'Meesho_Listing Price'];
+  const line = (id, txn, paidFlag, st, price) => ({ 'Account Name': 'Meesho_Freelax', 'Order-Id': id, 'Transaction-Id': txn, [MEESHO_PAID_FLAG.name]: paidFlag, Meesho_Status: st, 'Meesho_Listing Price': price });
+  const lines = [
+    line('V', '', 'Yes', 'DOOR_STEP_EXCHANGED', 289), // paid on its payment row: settled
+    line('V', 'AXISCN1505868087', 'Yes', 'Exchange', 0),
+    line('W', '', '', 'DELIVERED', 300), // nothing paid: unsettled
+  ];
+  assert.equal(evaluateFormula(MEESHO_UNSETTLED_AMOUNT_FORMULA, {}, refs, lines), 300);
+  assert.equal(evaluateFormula(MEESHO_UNSETTLED_ORDER_FORMULA, {}, refs, lines), 1);
+});
+
+test('Unsettled Amount and Order both take the new formula; the hidden value is added once', () => {
+  const our = (id, name) => ({ id, name, type: 'number' });
+  const sub = (id, name, base) => ({ id, name, type: 'formula', formula: 'OLD', marketplaceLink: { headerId: base, marketplaceId: 'mp_me' } });
+  const out = withMeeshoHeaders({ ...config, headers: [...config.headers, our('hdr_ua2', 'Unsettled Amount'), our('hdr_uo2', 'Unsettled Order'), sub('me_ua2', 'Meesho_Unsettled Amount', 'hdr_ua2'), sub('me_uo2', 'Meesho_Unsettled Order', 'hdr_uo2')] });
+  assert.equal(out.headers.find((h) => h.id === 'me_ua2').formula, MEESHO_UNSETTLED_AMOUNT_FORMULA);
+  assert.equal(out.headers.find((h) => h.id === 'me_uo2').formula, MEESHO_UNSETTLED_ORDER_FORMULA);
+  assert.equal(out.headers.filter((h) => h.id === MEESHO_PAID_FLAG.id).length, 1);
 });
