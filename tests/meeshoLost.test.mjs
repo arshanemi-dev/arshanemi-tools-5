@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { meeshoStatusSetup, meeshoLostOrders, withMeeshoLost, withMeeshoRules, withMeeshoExchangeHeader, meeshoExchangeOrders, MEESHO_LOST, MEESHO_EXCHANGE_FLAG, MEESHO_EXCHANGE_FORMULA } from '../lib/profitLoss/meeshoRules.js';
+import { meeshoStatusSetup, meeshoLostOrders, withMeeshoLost, withMeeshoRules, withMeeshoHeaders, meeshoExchangeOrders, MEESHO_LOST, MEESHO_EXCHANGE_FLAG, MEESHO_EXCHANGE_FORMULA } from '../lib/profitLoss/meeshoRules.js';
 import { readHeaderFromRow } from '../lib/profitLoss/resolveTemplate.js';
 
 // Meesho Rules 2 and 3 (meeshoRules.js): LOST in the Order File is Lost;
@@ -106,10 +106,38 @@ test('Meesho’s Exchange header counts the hidden mark; other headers are not t
   const meeshoExchange = { id: 'hdr_me_ex', name: 'Meesho_Exchange', type: 'formula', formula: 'COUNTUNIQUE([Order-Id], [Meesho_Status], "*exchange*")', marketplaceLink: { headerId: 'hdr_exchange', marketplaceId: 'mp_me' } };
   const flipkartExchange = { id: 'hdr_fk_ex', name: 'Flipkart_Exchange', type: 'formula', formula: 'X', marketplaceLink: { headerId: 'hdr_exchange', marketplaceId: 'mp_fk' } };
   const cfg = { ...config, headers: [...config.headers, exchangeOur, meeshoExchange, flipkartExchange] };
-  const out = withMeeshoExchangeHeader(cfg);
+  const out = withMeeshoHeaders(cfg);
   assert.equal(out.headers.find((h) => h.id === 'hdr_me_ex').formula, MEESHO_EXCHANGE_FORMULA);
   assert.equal(out.headers.find((h) => h.id === 'hdr_fk_ex').formula, 'X');
   assert.equal(out.headers.find((h) => h.id === MEESHO_EXCHANGE_FLAG.id).isHidden, true);
-  assert.equal(withMeeshoExchangeHeader(cfg), out); // the same config each time — caches still hit
-  assert.equal(withMeeshoExchangeHeader(config), config); // no Meesho Exchange header: nothing changes
+  assert.equal(withMeeshoHeaders(cfg), out); // the same config each time — caches still hit
+  assert.equal(withMeeshoHeaders(config), config); // no Meesho Exchange header: nothing changes
+});
+
+// Rule 5: Customer Return — Payment File status first, else Order File.
+const { meeshoReturnRow, MEESHO_RETURN_FLAG, MEESHO_RETURN_FORMULA } = await import('../lib/profitLoss/meeshoRules.js');
+
+test('Customer Return: the Payment File status comes first', () => {
+  assert.equal(meeshoReturnRow(row('P', { own: 'DELIVERED', pay: 'Return', settlement: -314 }), setup), true);
+  assert.equal(meeshoReturnRow(row('Q', { own: 'Return', pay: 'Delivered', settlement: 250 }), setup), false); // payment wins
+  assert.equal(meeshoReturnRow(row('R', { own: 'Return' }), setup), true); // no payment: the Order File status
+  assert.equal(meeshoReturnRow(row('S', { own: 'DELIVERED' }), setup), false);
+});
+
+test('Customer Return is marked even on a Lost or Exchange order, and Status is not changed', () => {
+  const out = withMeeshoRules([row('T', { own: 'LOST', pay: 'Return', settlement: 100 })], setup, readers);
+  assert.equal(out[0].fixedValues[MEESHO_RETURN_FLAG.id], 'Yes');
+  assert.equal(readHeaderFromRow(status, out[0]), MEESHO_LOST);
+  const ex = withMeeshoRules([row('U', { own: 'DOOR_STEP_EXCHANGED', pay: 'Return', settlement: -314 })], setup, readers);
+  assert.deepEqual(ex[0].fixedValues, { [MEESHO_EXCHANGE_FLAG.id]: 'Yes', [MEESHO_RETURN_FLAG.id]: 'Yes' });
+});
+
+test('only Meesho_Customer Return takes the new formula', () => {
+  const ret = { id: 'hdr_ret', name: 'Customer Return', type: 'number' };
+  const meeshoRet = { id: 'hdr_me_ret', name: 'Meesho_Customer Return', type: 'formula', formula: 'OLD', marketplaceLink: { headerId: 'hdr_ret', marketplaceId: 'mp_me' } };
+  const fkRet = { id: 'hdr_fk_ret', name: 'Flipkart_Customer Return', type: 'formula', formula: 'FK', marketplaceLink: { headerId: 'hdr_ret', marketplaceId: 'mp_fk' } };
+  const out = withMeeshoHeaders({ ...config, headers: [...config.headers, ret, meeshoRet, fkRet] });
+  assert.equal(out.headers.find((h) => h.id === 'hdr_me_ret').formula, MEESHO_RETURN_FORMULA);
+  assert.equal(out.headers.find((h) => h.id === 'hdr_fk_ret').formula, 'FK');
+  assert.equal(out.headers.find((h) => h.id === MEESHO_RETURN_FLAG.id).isHidden, true);
 });
