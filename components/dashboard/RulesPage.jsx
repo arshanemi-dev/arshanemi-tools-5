@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Calendar, CheckCircle2, Info, Landmark, Layers, Package, TriangleAlert, Users } from 'lucide-react';
+import { Calendar, CheckCircle2, Info, Landmark, Layers, Package, Store, TriangleAlert, Users } from 'lucide-react';
 import { FILTER_RULES, headerRule, headersNamed, marketplaceNames, tabRules, totalRuleWords } from '@/lib/profitLoss/rulesInfo';
 import { DEFAULT_OVERVIEW_ICON, DEFAULT_TAB_ICON, tabIconFor } from './tabIcons';
 
 // Tab strip › Rules: how the dashboard works, with a left bar of its own —
 // the filters (Date, Account Name, NEFT wise, Order wise, how sheets are
-// joined), then every tab. A tab's page has its rules, a live check with the
+// joined), Meesho's own rules, then every tab. A tab's page has its rules, a live check with the
 // filters picked now (`check` — lib/profitLoss/rulesCheck.js: how many rows
 // each filter leaves, which rows the table hides, each header's card value
 // beside its Total) and every card's and header's formula. The words come
@@ -18,6 +18,10 @@ const FILTERS = [
   { key: 'neft', icon: Landmark },
   { key: 'order', icon: Package },
   { key: 'rows', icon: Layers },
+];
+// Rules for one marketplace only — a group of their own in the left bar.
+const MARKETPLACE_RULES = [
+  { key: 'meesho', icon: Store },
 ];
 const num = (n) => Number(n || 0).toLocaleString('en-IN');
 
@@ -224,6 +228,8 @@ export default function RulesPage({
       <nav aria-label="Rules" className="shrink-0 self-start rounded-lg border border-divider bg-background p-2 max-lg:w-full lg:sticky lg:top-0 lg:w-56">
         <p className="px-2.5 pb-1 pt-1 text-[12px] font-semibold text-muted">Filters</p>
         {FILTERS.map((f) => <NavItem key={f.key} icon={f.icon} label={FILTER_RULES[f.key].title} active={filterKey === f.key} onClick={() => setFilterKey(f.key)} />)}
+        <p className="px-2.5 pb-1 pt-3 text-[12px] font-semibold text-muted">Marketplace rules</p>
+        {MARKETPLACE_RULES.map((f) => <NavItem key={f.key} icon={f.icon} label={FILTER_RULES[f.key].title} active={filterKey === f.key} onClick={() => setFilterKey(f.key)} />)}
         <p className="px-2.5 pb-1 pt-3 text-[12px] font-semibold text-muted">Tabs</p>
         {strip.map((t) => (
           <NavItem

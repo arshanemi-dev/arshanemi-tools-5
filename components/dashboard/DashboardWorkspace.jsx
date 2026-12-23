@@ -755,7 +755,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     tableHeaderIds: tableView ? tableView.ids : null,
     // The Upload tab: Meesho lines from Order File rows with a Size only.
     meeshoUpload,
-  }), [applied, overviewHeaderIds, tableView, plainDatesTab, accountsMp, meeshoUpload]);
+    // Meesho's Order File buttons — which status is the Order File's, for
+    // its Lost orders (meeshoRules.js Rules 2 and 3), on every tab.
+    meeshoOrderSlots: meeshoOrderSlotKey ? meeshoOrderSlotKey.split('\u0000') : [],
+  }), [applied, overviewHeaderIds, tableView, plainDatesTab, accountsMp, meeshoUpload, meeshoOrderSlotKey]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
