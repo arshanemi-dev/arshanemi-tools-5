@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowUpCircle, Building2, Columns3, LayoutGrid, Loader2, PanelLeft, ReceiptText, Save, Undo2 } from 'lucide-react';
+import { ArrowUpCircle, Building2, CalendarDays, Columns3, LayoutGrid, Loader2, PanelLeft, ReceiptText, Save, Undo2 } from 'lucide-react';
 import { useToast } from '@/components/admin/Toast';
 import TemplatesLoadError from '@/components/dashboard/TemplatesLoadError';
 import IconButton from '@/components/dashboard/IconButton';
@@ -16,6 +16,7 @@ import TabContentsPanel from './TabContentsPanel';
 import TickOrderList, { listWords } from './TickOrderList';
 import AccountNamesSection from './AccountNamesSection';
 import OrdersSection from './OrdersSection';
+import DefaultDateSection from './DefaultDateSection';
 import PositionSidebar from './PositionSidebar';
 import TemplateVersionSection from './TemplateVersionSection';
 
@@ -27,6 +28,7 @@ const SECTIONS = [
   { key: 'marketsTabs', label: 'Market Places & Tabs', icon: LayoutGrid },
   { key: 'tabContents', label: 'Tab Contents', icon: Columns3, tabs: true },
   { key: 'orders', label: 'Orders', icon: ReceiptText },
+  { key: 'defaultDate', label: 'Default Date', icon: CalendarDays },
   { key: 'version', label: 'Template Version', icon: ArrowUpCircle },
 ];
 
@@ -97,7 +99,7 @@ export default function PositionSettingsPage() {
   const { addToast } = useToast();
   const params = useSearchParams();
   const { templates, globalConfig, headerGroups, templatesReady, templatesCurrent, templatesChecked, templatesError, retryTemplates, liveVersion } = useLiveTemplates({ addToast });
-  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout } = useDashboardSettings({ addToast });
+  const { loggedIn, settingsLoaded, reconcile, layout, myColumnsFor, saveArrangement, savingLayout, minFromDate, saveMinFromDate } = useDashboardSettings({ addToast });
 
   const marketplaceId = params.get('m');
   const marketplace = templates.find((t) => t.id === marketplaceId) || templates[0] || null;
@@ -329,6 +331,8 @@ export default function PositionSettingsPage() {
       )}
 
       {openSection === 'orders' && <OrdersSection actionsSlot={actionsSlot} />}
+
+      {openSection === 'defaultDate' && <DefaultDateSection key={minFromDate} value={minFromDate} onSave={saveMinFromDate} actionsSlot={actionsSlot} />}
 
       {openSection === 'version' && (
         <TemplateVersionSection live={liveVersion} loading={!templatesChecked} />

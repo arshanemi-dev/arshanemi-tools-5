@@ -32,6 +32,8 @@ export default function DashboardHeaderBar({
   company = 'all',
   onCompanyChange,
   dateRange,
+  // Position Settings › Default Date — no day before it can be picked.
+  minFromDate = '',
   onDateChange,
   updating,
   hasData,
@@ -99,7 +101,7 @@ export default function DashboardHeaderBar({
       )}
       {columns && <ColumnsFilter options={columns.options} hidden={columns.hidden} onChange={columns.onChange} />}
       <ValueFilter label="Account Names" allLabel="All Account Names" options={companyOptions} value={company} onChange={onCompanyChange} />
-      <DateRangeFilter key={resetCount} value={dateRange} onChange={onDateChange} />
+      <DateRangeFilter key={resetCount} value={dateRange} onChange={onDateChange} minFrom={minFromDate} />
       <IconButton icon={RotateCcw} label="Reset" title="Clear every filter, the search and sorting, show all columns, and close all opened rows" onClick={onReset} />
       <IconButton icon={FileSpreadsheet} label="Excel" title="Download this tab to Excel — an Overview tab gets a sheet per level (only the columns shown)" onClick={onExportExcel} disabled={!hasData || actionsDisabled} />
       <IconButton icon={FileText} label="PDF" title="Download this tab to PDF (only the columns shown)" onClick={onExportPdf} disabled={!hasData || actionsDisabled} />

@@ -3,19 +3,23 @@
 import { useState } from 'react';
 import { CalendarDays, ChevronDown } from 'lucide-react';
 import Popover from './Popover';
-import { DATE_PRESETS, rangeForPreset, validateCustomRange, todayISO } from '@/lib/profitLoss/dateRanges';
+import { DATE_PRESETS, clampRangeToMin, rangeForPreset, validateCustomRange, todayISO } from '@/lib/profitLoss/dateRanges';
 import { fmtAnyDate } from '@/lib/profitLoss/dates';
 
 // "Date ▾" — presets (7 Days / 1 Month / 6 Months / 1 Year) + Custom with
 // from/to inputs. Emits { preset, from, to }. The parent's "Apply" button is
-// what recomputes.
-export default function DateRangeFilter({ value, onChange }) {
+// what recomputes. `minFrom` (Position Settings › Default Date): no day
+// before it can be picked, and a preset that reaches further back starts on
+// it — the button then shows the days really in effect.
+export default function DateRangeFilter({ value, onChange, minFrom = '' }) {
   const { preset = '1m', from = null, to = null } = value || {};
   const [customFrom, setCustomFrom] = useState(from || '');
   const [customTo, setCustomTo] = useState(to || '');
   const [err, setErr] = useState('');
 
+  const shown = clampRangeToMin({ from, to }, minFrom);
   const summaryLabel = () => {
+    if (minFrom && shown.from !== from && shown.from) return `${fmtAnyDate(shown.from)} → ${fmtAnyDate(shown.to || todayISO())}`;
     if (preset !== 'custom') return DATE_PRESETS.find((p) => p.id === preset)?.label ?? 'Date';
     if (from && to) return `${fmtAnyDate(from)} → ${fmtAnyDate(to)}`;
     return 'Custom';
@@ -66,6 +70,7 @@ export default function DateRangeFilter({ value, onChange }) {
                 From
                 <input
                   type="date"
+                  min={minFrom || undefined}
                   max={todayISO()}
                   value={customFrom}
                   onChange={(e) => setCustomFrom(e.target.value)}
@@ -76,6 +81,7 @@ export default function DateRangeFilter({ value, onChange }) {
                 To
                 <input
                   type="date"
+                  min={minFrom || undefined}
                   max={todayISO()}
                   value={customTo}
                   onChange={(e) => setCustomTo(e.target.value)}
@@ -86,7 +92,7 @@ export default function DateRangeFilter({ value, onChange }) {
               <button
                 type="button"
                 onClick={() => {
-                  const v = validateCustomRange(customFrom, customTo);
+                  const v = validateCustomRange(customFrom, customTo, minFrom || null);
                   if (!v.ok) {
                     setErr(v.error);
                     return;

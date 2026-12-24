@@ -11,7 +11,7 @@ import { rowOverrideFor } from '@/lib/sheet/rowOverride';
 import { effectiveConfig, readingConfig } from '@/lib/profitLoss/effectiveConfig';
 import { isShown } from '@/lib/profitLoss/headerGroups';
 import { accountInMarketplace, marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
-import { rangeForPreset, todayISO } from '@/lib/profitLoss/dateRanges';
+import { clampRangeToMin, rangeForPreset, todayISO } from '@/lib/profitLoss/dateRanges';
 import { createCalculationClient } from '@/lib/profitLoss/calculationClient';
 import { useCalculation } from '@/lib/profitLoss/useCalculation';
 import { rowsFromExtractedPayload } from '@/lib/profitLoss/rowsPayload';
@@ -206,6 +206,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     loggedIn, settingsLoaded, reconcile, myColumnsFor,
     layout,
     dropLegacySkuCosts,
+    minFromDate,
   } = useDashboardSettings({
     dateRange: pending.dateRange,
     addToast,
@@ -220,6 +221,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       adoptLegacyCosts(normalizeSkuCosts(p.skuCosts));
     },
   });
+  // The range in effect: the Date filter's, never before this user's
+  // Default From Date (Position Settings › Default Date — dateRanges.js
+  // clampRangeToMin). Every tab, card, graph, export and saved report uses it.
+  const shownRange = useMemo(() => clampRangeToMin(applied.dateRange, minFromDate), [applied.dateRange, minFromDate]);
   useEffect(() => {
     if (legacyMoved) dropLegacySkuCosts();
   }, [legacyMoved, dropLegacySkuCosts]);
@@ -725,8 +730,8 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     [uploadTab, activeTabId, meeshoOrderSlotKey],
   );
   const viewOptions = useMemo(() => ({
-    dateFrom: applied.dateRange.from,
-    dateTo: applied.dateRange.to,
+    dateFrom: shownRange.from,
+    dateTo: shownRange.to,
     platform: applied.platform,
     company: accountsOnTab(applied.company, accountsMp),
     // Settlement / Order Date Wise (resolveTemplate.js rowDateReader).
@@ -740,7 +745,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     // Meesho's Order File buttons — which status is the Order File's, for
     // its Lost orders (meeshoRules.js Rules 2 and 3), on every tab.
     meeshoOrderSlots: meeshoOrderSlotKey ? meeshoOrderSlotKey.split('\u0000') : [],
-  }), [applied, overviewHeaderIds, tableView, plainDatesTab, paymentDatesTab, accountsMp, meeshoUpload, meeshoOrderSlotKey]);
+  }), [applied, shownRange, overviewHeaderIds, tableView, plainDatesTab, paymentDatesTab, accountsMp, meeshoUpload, meeshoOrderSlotKey]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
@@ -827,9 +832,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // is deliberately incomplete for export, even when its date filter is empty.
   const resolveEverything = useCallback(() => calculations.run('export', {
     config, rows: reviewedRows, skuCosts,
-    options: { ...viewOptions, dateFrom: null, dateTo: null },
+    options: { ...viewOptions, dateFrom: minFromDate || null, dateTo: null }, // every row — from the Default From Date on
     transactions: !!orderIdHeader,
-  }), [calculations, config, reviewedRows, skuCosts, viewOptions, orderIdHeader]);
+  }), [calculations, config, reviewedRows, skuCosts, viewOptions, orderIdHeader, minFromDate]);
 
   // A table row's own transactions — opening a "+N more" cell (DetailsTable)
   // shows them under it, one row each, worked out in the worker on demand
@@ -882,16 +887,21 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // dashboard shows what was just loaded — and say so. A filter that
   // already shows some of them is left alone.
   const fitDateRangeTo = useCallback((rows) => {
-    const dates = rows.map((r) => r.orderDate).filter(Boolean).sort();
-    if (!dates.length) return;
-    const { from, to } = applied.dateRange;
+    const all = rows.map((r) => r.orderDate).filter(Boolean).sort();
+    // Days before the Default From Date are never shown — they can't be fitted to.
+    const dates = minFromDate ? all.filter((d) => d >= minFromDate) : all;
+    if (!dates.length) {
+      if (all.length) addToast(`The uploaded rows are dated before your Default From Date (${minFromDate}) — saved, but not shown. Change it in Position Settings › Default Date.`);
+      return;
+    }
+    const { from, to } = shownRange;
     if (dates.some((d) => (!from || d >= from) && (!to || d <= to))) return;
     const today = todayISO();
     const range = { preset: 'custom', from: dates[0] > today ? today : dates[0], to: dates[dates.length - 1] > today ? today : dates[dates.length - 1] };
     setPending((s) => ({ ...s, dateRange: range }));
     setApplied((s) => ({ ...s, dateRange: range }));
     addToast(`Date filter set to ${range.from} → ${range.to} to show the uploaded rows`);
-  }, [applied.dateRange, addToast]);
+  }, [shownRange, minFromDate, addToast]);
 
   // ── ingest ──────────────────────────────────────────────────────────────
   // Every upload is checked against the slot's saved headers (extracted in
@@ -1305,10 +1315,10 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   const buildSavePayload = useCallback(() => {
     const view = buildView();
     return {
-      label: `${view.label}${applied.dateRange.from ? ` · ${applied.dateRange.from}→${applied.dateRange.to || ''}` : ''}`,
+      label: `${view.label}${shownRange.from ? ` · ${shownRange.from}→${shownRange.to || ''}` : ''}`,
       platforms: resolved.platforms,
-      dateFrom: applied.dateRange.from || null,
-      dateTo: applied.dateRange.to || null,
+      dateFrom: shownRange.from || null,
+      dateTo: shownRange.to || null,
       // The hub's history record still has these fields — no ads any more.
       adsMode: 'percent',
       adsValue: 0,
@@ -1329,7 +1339,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       }),
       sourceFiles: uploads.map((u) => ({ kind: u.slotId, platform: u.platform, name: u.fileName, sizeBytes: 0, rowCount: u.rows.length, contentBase64: null })),
     };
-  }, [buildView, applied, resolved, canonicalRows, viewParts, config, uploads, showTransactions, transactionResolved, transactionRows]);
+  }, [buildView, shownRange, resolved, canonicalRows, viewParts, config, uploads, showTransactions, transactionResolved, transactionRows]);
 
   if (!templatesReady) {
     return (
@@ -1415,6 +1425,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               company={accountsOnTab(pending.company, accountsMp)}
               onCompanyChange={(company) => setPending((s) => ({ ...s, company }))}
               dateRange={pending.dateRange}
+              minFromDate={minFromDate}
               onDateChange={(dr) => setPending((s) => ({ ...s, dateRange: dr }))}
               updating={dirty || calculating || exporting}
               actionsDisabled={busy || restoring || !!restoreError || calculating || !!calculationError || exporting}
@@ -1456,7 +1467,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               marketplace's rows — and says so when it has none at all. */}
           {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.tabMarketplace?.rowCount === 0 && (
             <div className="mt-4 rounded-lg bg-card px-3 py-2 text-[13px] text-muted">
-              No {resolved.tabMarketplace.name} data in the selected date range ({rangeText(applied.dateRange)}, {viewOptions.dateBasis === DATE_BASIS.payment ? 'Payment Date Wise' : viewOptions.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}) — none uploaded yet. This tab shows only {resolved.tabMarketplace.name} accounts ({resolved.tabMarketplace.name}_Brand).
+              No {resolved.tabMarketplace.name} data in the selected date range ({rangeText(shownRange)}, {viewOptions.dateBasis === DATE_BASIS.payment ? 'Payment Date Wise' : viewOptions.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}) — none uploaded yet. This tab shows only {resolved.tabMarketplace.name} accounts ({resolved.tabMarketplace.name}_Brand).
             </div>
           )}
           {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.rowCount === 0 && resolved.tabMarketplace?.rowCount !== 0 && (
@@ -1465,7 +1476,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 {(() => {
                   const mp = resolved.tabMarketplace;
                   const n = mp ? mp.rowCount : canonicalRows.length;
-                  return `${n}${mp ? ` ${mp.name}` : ''} row${n === 1 ? '' : 's'} uploaded, but none fall in the selected date range (${rangeText(applied.dateRange)}, ${viewOptions.dateBasis === DATE_BASIS.payment ? 'Payment Date Wise' : viewOptions.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}).`;
+                  return `${n}${mp ? ` ${mp.name}` : ''} row${n === 1 ? '' : 's'} uploaded, but none fall in the selected date range (${rangeText(shownRange)}, ${viewOptions.dateBasis === DATE_BASIS.payment ? 'Payment Date Wise' : viewOptions.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}).`;
                 })()}
               </span>
               <button
@@ -1520,7 +1531,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 calculating={calculating}
                 cards={viewParts?.titleCards || []}
                 cardValues={resolved.titleCardValues || {}}
-                rangeText={rangeText(applied.dateRange)}
+                rangeText={rangeText(shownRange)}
                 orderBasis={viewOptions.dateBasis === DATE_BASIS.order}
               />
             ) : showTransactions ? (
