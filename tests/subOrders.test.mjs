@@ -54,3 +54,22 @@ test('its payment uploaded again alone never counts twice beside a mixed row', (
   const out = merge(up('restored', [mixed]), up('p', [pay('9_2', 'T1', 100)]));
   assert.equal(out.reduce((s, r) => s + r.settlement, 0), 100);
 });
+
+test('a payment saved before its Orders file goes even when the two files write a text differently', () => {
+  // 337484151723067200_1: Payment file "Women’s", Orders CSV "Women?s" — its
+  // ₹283.36 came back on every load as well as on its order line.
+  const src = (slot, r, name) => ({ ...r, src: `${slot}::S`, meta: { ...r.meta, 'Product Name': name } });
+  const paid = { ...src('p', pay('9_1', 'T1', 283.36), 'Women’s Blouse'), savedId: 'old' };
+  const joined = merge(up('p', [{ ...paid, savedId: undefined }]), up('o', [src('o', order('9_1', 'M'), 'Women?s Blouse')]));
+  const later = joined.map((r) => ({ ...r, meta: { ...r.meta }, bySource: { ...r.bySource, 'p::S': { ...(r.bySource?.['p::S'] || {}), 'Product Name': '' } }, savedId: 'new' }));
+  const out = merge(up('restored', [paid, ...later]));
+  assert.deepEqual(seen(out), [['9_1', 'M', 283.36]]);
+  assert.deepEqual(out[0].replacesSavedIds, ['old']); // and its next save takes the old copy out of the account
+});
+
+test('a saved row absorbed into another row is named for removal from the account', () => {
+  const paid = { ...pay('9_1', 'T1', 100), src: 'p::S', savedId: 'saved-pay' };
+  const out = merge(up('restored', [paid]), up('o', [{ ...order('9_1', 'M'), src: 'o::S' }, { ...order('9_1', 'M'), src: 'o::S', meta: { 'Order Id': '9_1', Size: 'M', Line: '2' } }]));
+  assert.equal(out.reduce((s, r) => s + r.settlement, 0), 100);
+  assert.ok(out.some((r) => (r.replacesSavedIds || []).includes('saved-pay')));
+});
