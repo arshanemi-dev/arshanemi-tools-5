@@ -31,7 +31,7 @@ import { stripSectionOf } from '@/lib/profitLoss/positionDraft';
 import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
-import { rowsFromDate } from '@/lib/profitLoss/uploadFromDate';
+import { ordersFromDate, rowsFromDate } from '@/lib/profitLoss/uploadFromDate';
 import { meeshoOrderSlots, meeshoUploadRows } from '@/lib/profitLoss/meeshoRules';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, sheetCostChanges, staleAccountCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { accountsMarketplace, accountsOnTab } from '@/lib/profitLoss/tabMarketplace';
@@ -983,10 +983,9 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         }
         const fileId = crypto.randomUUID();
         for (const part of res.parts) {
-          // From Date filled: rows dated before it are left out (uploadFromDate.js).
-          const { rows: partRows, skipped } = rowsFromDate(part.rows, uploadFromDate);
-          skippedOld += skipped;
-          if (!partRows.length) continue;
+          // From Date is applied after every file is read (below).
+          const partRows = part.rows;
+          if (!partRows?.length) continue;
           added.push({
             id: `${fileId}:${part.sheetName}`,
             slotId,
@@ -996,6 +995,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
             platform: part.platform,
             rows: partRows,
           });
+        }
+      }
+      // From Date filled: rows dated before it are left out — except rows of
+      // an order already saved (or in this upload) with a row dated on/after
+      // it, so its payment is never skipped (uploadFromDate.js).
+      if (uploadFromDate && added.length) {
+        const keepOrders = ordersFromDate(uploadFromDate, canonicalRows, ...added.map((a) => a.rows));
+        for (let i = added.length - 1; i >= 0; i -= 1) {
+          const { rows: kept, skipped } = rowsFromDate(added[i].rows, uploadFromDate, keepOrders);
+          skippedOld += skipped;
+          if (kept.length) added[i] = { ...added[i], rows: kept };
+          else added.splice(i, 1);
         }
       }
       if (skippedOld) addToast(`${skippedOld} row${skippedOld === 1 ? '' : 's'} dated before ${uploadFromDate} not added (From Date)`, added.length ? 'success' : 'error');
