@@ -19,14 +19,31 @@ const view = (rows) => rows.map((r) => [r.meta.Txn ?? '', r.meta.Size ?? '', r.o
 // Saved after each upload, loaded back before the next.
 const oneByOne = (...uploads) => uploads.reduce((saved, u) => merge(...(saved.length ? [up('restored', saved)] : []), u), []);
 
-test("an order's date is the first one, never its exchange's, whichever file comes first", () => {
+test("other marketplaces: an order's date is the first one of any sheet, whichever file comes first", () => {
   // First ordered 28 Sep (its Payment file), exchanged 2 Oct (its Orders file).
-  const o = () => up('o', [order('1', 'M', '2026-10-02')]);
-  const p = () => up('p', [pay('1', 'T1', 100, '2026-09-28')]);
+  const fk = (r) => ({ ...r, company: 'Flipkart_A' });
+  const o = () => up('o', [fk(order('1', 'M', '2026-10-02'))]);
+  const p = () => up('p', [fk(pay('1', 'T1', 100, '2026-09-28'))]);
   for (const rows of [merge(o(), p()), merge(p(), o()), oneByOne(o(), p()), oneByOne(p(), o())]) {
     assert.deepEqual(view(rows), [['T1', 'M', '2026-09-28', 100]]);
     assert.equal(readHeaderFromRow(dateH, rows[0]), '2026-09-28'); // and so its Order Date column
   }
+});
+
+test('Meesho Rule 7: the Order File date comes first, even an exchange line, whichever file comes first', () => {
+  // 336154791614003008_1: Order File 04-10, Payment File 28-09 → 04-10.
+  const o = () => up('o', [order('1', 'M', '2026-10-04')]);
+  const p = () => up('p', [pay('1', 'T1', 100, '2026-09-28')]);
+  for (const rows of [merge(o(), p()), merge(p(), o()), oneByOne(o(), p()), oneByOne(p(), o())]) {
+    assert.deepEqual(view(rows), [['T1', 'M', '2026-10-04', 100]]);
+    assert.equal(readHeaderFromRow(dateH, rows[0]), '2026-10-04');
+  }
+});
+
+test('Meesho Rule 7: an order not in the Order File uses its Payment File date', () => {
+  const rows = merge(up('o', [order('1', 'M', '2026-10-04')]), up('p', [pay('1', 'T1', 100, '2026-09-28'), pay('2', 'T2', 50, '2026-09-20')]));
+  const byId = Object.fromEntries(rows.map((r) => [r.orderId, r.orderDate]));
+  assert.deepEqual(byId, { 1: '2026-10-04', 2: '2026-09-20' });
 });
 
 test('an exchange line in the same file takes the first line\'s date; another order or account keeps its own', () => {
