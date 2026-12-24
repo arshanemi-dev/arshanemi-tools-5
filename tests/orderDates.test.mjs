@@ -30,20 +30,20 @@ test("other marketplaces: an order's date is the first one of any sheet, whichev
   }
 });
 
-test('Meesho Rule 7: the Order File date comes first, even an exchange line, whichever file comes first', () => {
-  // 336154791614003008_1: Order File 04-10, Payment File 28-09 → 04-10.
+test('Meesho Rule 7: always the smallest date, whichever file comes first', () => {
+  // 336210777323873600_1: Order File 04-10, Payment File 28-09 → 28-09.
   const o = () => up('o', [order('1', 'M', '2026-10-04')]);
   const p = () => up('p', [pay('1', 'T1', 100, '2026-09-28')]);
   for (const rows of [merge(o(), p()), merge(p(), o()), oneByOne(o(), p()), oneByOne(p(), o())]) {
-    assert.deepEqual(view(rows), [['T1', 'M', '2026-10-04', 100]]);
-    assert.equal(readHeaderFromRow(dateH, rows[0]), '2026-10-04');
+    assert.deepEqual(view(rows), [['T1', 'M', '2026-09-28', 100]]);
+    assert.equal(readHeaderFromRow(dateH, rows[0]), '2026-09-28');
   }
 });
 
-test('Meesho Rule 7: an order not in the Order File uses its Payment File date', () => {
+test('Meesho Rule 7: each order takes its own smallest date', () => {
   const rows = merge(up('o', [order('1', 'M', '2026-10-04')]), up('p', [pay('1', 'T1', 100, '2026-09-28'), pay('2', 'T2', 50, '2026-09-20')]));
   const byId = Object.fromEntries(rows.map((r) => [r.orderId, r.orderDate]));
-  assert.deepEqual(byId, { 1: '2026-10-04', 2: '2026-09-20' });
+  assert.deepEqual(byId, { 1: '2026-09-28', 2: '2026-09-20' });
 });
 
 test('an exchange line in the same file takes the first line\'s date; another order or account keeps its own', () => {
