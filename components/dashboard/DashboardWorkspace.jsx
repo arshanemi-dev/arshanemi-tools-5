@@ -73,6 +73,9 @@ const NextLevelSheetDebugger = dynamic(() => import('@/components/templateSettin
 const DEFAULT_RANGE = { preset: '1m', ...rangeForPreset('1m') }; // the dashboard opens (and Reset returns) to the last 1 month
 // The tabs that show no date switch / NEFT button (plainDatesTab, below).
 const PLAIN_DATE_TABS = /upload|low settlement|pending settlement|banking/i;
+// The Banking tab filters by the day the money was paid (Payment Date),
+// not the Order Date — asked for on 2026-12-24 (rowDateReader 'payment').
+const PAYMENT_DATE_TABS = /banking/i;
 // The picked date range in words for the dashboard's alerts —
 // "01/11/2026 – 30/11/2026", "from 01/11/2026", "all dates".
 const dmy = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
@@ -707,10 +710,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // on 2026-12-18 — by name, like the NEFT button finds its tab): Upload,
   // (Claim &) Low Settlement, Pending Settlement, Banking. They always work
   // Settlement Date Wise — a switch they don't show never changes them.
-  const plainDatesTab = useMemo(() => {
+  const activeTabName = useMemo(() => {
     const tab = [...(config.tabs || []), ...(config.overviewTabs || [])].find((t) => t.id === activeTabId);
-    return !!tab && PLAIN_DATE_TABS.test(String(tab.name || ''));
+    return String(tab?.name || '');
   }, [config.tabs, config.overviewTabs, activeTabId]);
+  const plainDatesTab = !!activeTabName && PLAIN_DATE_TABS.test(activeTabName);
+  const paymentDatesTab = !!activeTabName && PAYMENT_DATE_TABS.test(activeTabName);
 
   // Meesho's Order File button ids — its Upload tab lines come from those
   // rows only (meeshoRules.js). Held as a string: only a change recomputes.
@@ -725,7 +730,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     platform: applied.platform,
     company: accountsOnTab(applied.company, accountsMp),
     // Settlement / Order Date Wise (resolveTemplate.js rowDateReader).
-    dateBasis: plainDatesTab ? DATE_BASIS.settlement : applied.dateBasis,
+    dateBasis: paymentDatesTab ? DATE_BASIS.payment : plainDatesTab ? DATE_BASIS.settlement : applied.dateBasis,
     overviewHeaderIds,
     rowKeyIds: tableView ? tableView.rowKeyIds : [],
     // The open normal tab's headers — only they are worked out for its rows.
@@ -735,7 +740,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     // Meesho's Order File buttons — which status is the Order File's, for
     // its Lost orders (meeshoRules.js Rules 2 and 3), on every tab.
     meeshoOrderSlots: meeshoOrderSlotKey ? meeshoOrderSlotKey.split('\u0000') : [],
-  }), [applied, overviewHeaderIds, tableView, plainDatesTab, accountsMp, meeshoUpload, meeshoOrderSlotKey]);
+  }), [applied, overviewHeaderIds, tableView, plainDatesTab, paymentDatesTab, accountsMp, meeshoUpload, meeshoOrderSlotKey]);
   // The Title Cards / Graphs the open tab shows — its own plus any the user
   // added on Position Settings (tabParts.js) — the only ones worked out.
   // Held as a string so an unrelated layout change doesn't recompute.
@@ -1451,7 +1456,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
               marketplace's rows — and says so when it has none at all. */}
           {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.tabMarketplace?.rowCount === 0 && (
             <div className="mt-4 rounded-lg bg-card px-3 py-2 text-[13px] text-muted">
-              No {resolved.tabMarketplace.name} data in the selected date range ({rangeText(applied.dateRange)}, {applied.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}) — none uploaded yet. This tab shows only {resolved.tabMarketplace.name} accounts ({resolved.tabMarketplace.name}_Brand).
+              No {resolved.tabMarketplace.name} data in the selected date range ({rangeText(applied.dateRange)}, {viewOptions.dateBasis === DATE_BASIS.payment ? 'Payment Date Wise' : viewOptions.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}) — none uploaded yet. This tab shows only {resolved.tabMarketplace.name} accounts ({resolved.tabMarketplace.name}_Brand).
             </div>
           )}
           {!calculating && !restoring && !calculationError && hasData && canonicalRows.length > 0 && !showTransactions && resolved.rowCount === 0 && resolved.tabMarketplace?.rowCount !== 0 && (
@@ -1460,7 +1465,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
                 {(() => {
                   const mp = resolved.tabMarketplace;
                   const n = mp ? mp.rowCount : canonicalRows.length;
-                  return `${n}${mp ? ` ${mp.name}` : ''} row${n === 1 ? '' : 's'} uploaded, but none fall in the selected date range (${rangeText(applied.dateRange)}, ${applied.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}).`;
+                  return `${n}${mp ? ` ${mp.name}` : ''} row${n === 1 ? '' : 's'} uploaded, but none fall in the selected date range (${rangeText(applied.dateRange)}, ${viewOptions.dateBasis === DATE_BASIS.payment ? 'Payment Date Wise' : viewOptions.dateBasis === DATE_BASIS.order ? 'Order Date Wise' : 'Settlement Date Wise'}).`;
                 })()}
               </span>
               <button
