@@ -37,6 +37,15 @@ const nextConfig = {
   poweredByHeader: false,
   // The Redis client (lib/cache.js) is loaded by Node as it is, not bundled.
   serverExternalPackages: ['ioredis'],
+  // exceljs → unzipper 0.12 (package.json "overrides") has an S3 reader that
+  // require()s '@aws-sdk/client-s3', which is not installed and never used
+  // here. `next build --webpack` (Vercel) stops on that missing module, so it
+  // is replaced with an empty module.
+  webpack: (config) => {
+    config.resolve = config.resolve || {};
+    config.resolve.alias = { ...(config.resolve.alias || {}), '@aws-sdk/client-s3': false };
+    return config;
+  },
   images: {
     remotePatterns: [
       {
