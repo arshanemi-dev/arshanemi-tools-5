@@ -84,3 +84,12 @@ test('on the dashboard: an order with no payment above ₹0 is not shown', () =>
   const out = resolveTemplate(cfg, { canonicalRows: rows });
   assert.deepEqual(out.overviews.cl.tree.map((n) => n.value).sort(), ['A', 'M']);
 });
+
+// Asked on 2026-12-25: no Min Payout → the Final Product Cost is the floor.
+test('on the dashboard: no Min Payout → paid under the Final Product Cost is low', () => {
+  const cfg = edited(withLowSettlementTab(edited(template())));
+  const gst = (r) => ({ ...r, skuCost: { ...r.skuCost, gstPct: 5 } }); // 300 + 5% = 315
+  const rows = [gst(row('N', 310)), gst(row('P', 320))];
+  const out = resolveTemplate(cfg, { canonicalRows: rows });
+  assert.deepEqual(out.overviews.cl.tree.map((n) => n.value), ['N']);
+});
