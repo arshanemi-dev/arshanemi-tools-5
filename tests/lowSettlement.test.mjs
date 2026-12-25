@@ -70,3 +70,17 @@ test('a version without the tab or already changed: nothing offered', () => {
   const cfg = edited(template());
   assert.equal(lowSettlementTabPlan({ ...cfg, overviewTabs: [] }), null);
 });
+
+// Asked on 2026-12-25: an order that received no payment (only money taken
+// back) is not a low settlement.
+test('on the dashboard: an order with no payment above ₹0 is not shown', () => {
+  const cfg = edited(withLowSettlementTab(edited(template())));
+  const rows = [
+    row('A', 250, { min: 280 }),                              // received 250 < 280 → low
+    row('K', -350.98, { min: 280 }),                          // only taken back (Flipkart −353 sale) → never
+    row('L', 0, { min: 280 }),                                // ₹0 → nothing received → never
+    row('M', 300, { min: 280 }), row('M', -120, { min: 280 }), // received 300, 120 taken back = 180 → low
+  ];
+  const out = resolveTemplate(cfg, { canonicalRows: rows });
+  assert.deepEqual(out.overviews.cl.tree.map((n) => n.value).sort(), ['A', 'M']);
+});
