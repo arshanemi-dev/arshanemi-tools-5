@@ -82,3 +82,39 @@ test('Upload tab: same array back when nothing is left out', () => {
   const rows = [row('1', 'DELIVERED')];
   assert.equal(flipkartUploadRows(rows, readers), rows);
 });
+
+// Rule 3 (asked on 2026-12-25): All Orders counts each OD number once.
+import { FLIPKART_ALL_ORDERS_FORMULA, FLIPKART_OD_FLAG, flipkartOdOf, withFlipkartHeaders, withFlipkartOdNumbers } from '../lib/profitLoss/flipkartRules.js';
+
+const item = (orderId, od, date, extra = {}) => ({ orderId, company: 'Flipkart_A', orderDate: date, meta: { order_item_id: orderId, order_id: od }, ...extra });
+test('flipkartOdOf reads order_id / Order ID, not the item id', () => {
+  assert.equal(flipkartOdOf(item('1', 'OD338', '2026-10-01')), 'OD338');
+  assert.equal(flipkartOdOf({ meta: { 'Transaction Summary › Order ID': 'OD9', 'Order item ID': '9' } }), 'OD9');
+  assert.equal(flipkartOdOf({ meta: { 'Transaction ID': 'abc' } }), null);
+});
+
+test('one OD with 3 items: the OD number on ONE row (the earliest, then the smallest item)', () => {
+  const rows = [item('3', 'OD1', '2026-10-02'), item('1', 'OD1', '2026-10-02'), item('2', 'OD1', '2026-10-02'), item('9', 'OD2', '2026-10-05'), { orderId: 'x', company: 'Meesho_A', meta: { order_id: 'M1' } }];
+  const out = withFlipkartOdNumbers(rows);
+  assert.deepEqual(out.map((r) => r.fixedValues?.[FLIPKART_OD_FLAG.id] ?? null), [null, 'OD1', null, 'OD2', null]);
+});
+
+test('a row with a date wins over one with none', () => {
+  const out = withFlipkartOdNumbers([item('1', 'OD1', null), item('2', 'OD1', '2026-10-02')]);
+  assert.deepEqual(out.map((r) => r.fixedValues?.[FLIPKART_OD_FLAG.id] ?? null), [null, 'OD1']);
+});
+
+test('All Orders counts OD numbers; Dispatch Order keeps counting items', () => {
+  const old = 'IF(COUNT([Account Name], "Flipkart*") > 0, COUNTUNIQUE([Order-Id]), 1/0)';
+  const cfg = { headers: [
+    { id: 'a', name: 'Flipkart_All Orders', type: 'formula', formula: old },
+    { id: 'd', name: 'Flipkart_Dispatch Order', type: 'formula', formula: '[Flipkart_All Orders]-[Flipkart_Cancelled]' },
+  ] };
+  const out = withFlipkartHeaders(cfg);
+  const by = Object.fromEntries(out.headers.map((h) => [h.name, h]));
+  assert.equal(by['Flipkart_All Orders'].formula, FLIPKART_ALL_ORDERS_FORMULA);
+  assert.equal(by['Flipkart_Dispatch Order'].formula, '[Flipkart All Order Items]-[Flipkart_Cancelled]');
+  assert.equal(by['Flipkart All Order Items'].formula, old);
+  assert.ok(by['Flipkart OD Number'].isHidden);
+  assert.equal(withFlipkartHeaders(cfg), out); // kept per config
+});
