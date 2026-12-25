@@ -22,6 +22,7 @@ const FILTERS = [
 // Rules for one marketplace only — a group of their own in the left bar.
 const MARKETPLACE_RULES = [
   { key: 'meesho', icon: Store },
+  { key: 'flipkart', icon: Store },
 ];
 const num = (n) => Number(n || 0).toLocaleString('en-IN');
 
