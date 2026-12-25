@@ -32,10 +32,11 @@ import { partShownIds } from '@/lib/profitLoss/tabParts';
 import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/profitLoss/tabColumns';
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 import { meeshoOrderSlots, meeshoUploadRows } from '@/lib/profitLoss/meeshoRules';
+import { flipkartUploadRows } from '@/lib/profitLoss/flipkartRules';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, sheetCostChanges, staleAccountCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { accountsMarketplace, accountsOnTab } from '@/lib/profitLoss/tabMarketplace';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
-import { DATE_BASIS, readHeaderFromRow } from '@/lib/profitLoss/resolveTemplate';
+import { DATE_BASIS, readHeaderFromRow, rowValueReader } from '@/lib/profitLoss/resolveTemplate';
 import { useSkuCosts } from '@/lib/profitLoss/useSkuCosts';
 import { RESERVED_HEADER_IDS } from '@/data/templateSchema';
 import { REVIEW_KEY, REVIEW_REASON_KEY, isReviewField } from '@/data/fixedHeaders';
@@ -1124,11 +1125,18 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     const readSize = sizeReader(sizeHeader, readHeaderFromRow);
     const accounts = companiesLoaded ? savedCompanies.map((c) => c.company) : null;
     // Meesho: the same lines as its Upload tab — Order File rows with a Size (meeshoRules.js).
-    const sheetRows = meeshoUploadRows(canonicalRows, { orderSlots: meeshoOrderSlotKey ? meeshoOrderSlotKey.split('\u0000') : [], sizeOf: readSize });
+    const meeshoRows = meeshoUploadRows(canonicalRows, { orderSlots: meeshoOrderSlotKey ? meeshoOrderSlotKey.split('\u0000') : [], sizeOf: readSize });
+    // Flipkart: no line for a Cancelled / Returned / Return Requested order (flipkartRules.js Rule 2).
+    const read = rowValueReader(config.headers || []);
+    const statusHeader = (config.headers || []).find((h) => String(h.name ?? '').trim().toLowerCase() === 'status') || null;
+    const sheetRows = flipkartUploadRows(meeshoRows, {
+      statusOf: statusHeader ? (row) => read(statusHeader, row) : null,
+      orderIdOf: orderIdHeader ? (row) => read(orderIdHeader, row) : null,
+    });
     const { keys, costs } = marketplaceCostSheet(sheetRows, skuCosts, marketplaceName, readSize, { accounts });
     try { await downloadSkuCostTemplate(keys, costs, { marketplace: marketplaceName }); }
     catch { addToast('Could not download the SKU cost template', 'error'); }
-  }, [canonicalRows, skuCosts, addToast, sizeHeader, config, companiesLoaded, savedCompanies, meeshoOrderSlotKey]);
+  }, [canonicalRows, skuCosts, addToast, sizeHeader, config, companiesLoaded, savedCompanies, meeshoOrderSlotKey, orderIdHeader]);
 
   const resetFilters = () => {
     const fresh = { dateRange: DEFAULT_RANGE, company: 'all', platform: 'all', dateBasis: DATE_BASIS.settlement };
