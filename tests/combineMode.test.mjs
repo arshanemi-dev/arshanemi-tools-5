@@ -172,3 +172,19 @@ test('a per-order formula whose main header is Avg: its Total row is the average
   const onSum = [PL, DISP, { ...MAIN, combine: 'sum' }, SUB];
   assert.equal(tableTotals(onSum, rows, [SUB.id])[SUB.id].raw, 11);
 });
+
+// Asked on 2026-12-28: a Total row shows at most 2 digits after the point.
+test('Total row: at most 2 decimals; a tiny leftover is 0, never -0', async () => {
+  const { roundTotal } = await import('../lib/profitLoss/precision.js');
+  assert.equal(roundTotal(1234.5678), 1234.57);
+  assert.equal(roundTotal(-0.00284), 0);
+  assert.ok(Object.is(roundTotal(-0.00284), 0));
+  assert.equal(roundTotal(12.5), 12.5);
+  const h = { id: 'fees', name: 'Total MP Fees', type: 'number', format: 'money' };
+  const rows = [{ cells: { fees: { raw: -0.00002 } } }, { cells: { fees: { raw: -0.00282 } } }];
+  const t = tableTotals([h], rows, ['fees'])[h.id];
+  assert.equal(t.raw, 0);
+  assert.equal(t.display, '0');
+  // Formulas reading TOTAL() keep the exact value.
+  assert.equal(tableTotals([h], rows, ['fees'], null, { asAdded: true })[h.id].raw, -0.00284);
+});

@@ -15,7 +15,8 @@ import { cardStyle } from '@/lib/profitLoss/cardStyle';
 // `textColor` / `bgColor` = the card's own colours from Template Settings
 // ('#rrggbb', or nothing for the theme's). They are admin-picked data, so
 // they go in `style` (as PlatformBadge's colours do) — no class can hold
-// them. With a text colour the name and sub value are that colour, faded;
+// them. With a text colour the name and sub value are that colour — faded
+// when it is a light one, full when it is dark;
 // a negative main value stays red either way. `description` = the card's
 // Hover Description (Template Settings › Title Card) — an ⓘ beside the name,
 // which also shows `formulas` ([{ label, text }] — its main and sub value's).
@@ -59,13 +60,13 @@ export default function KpiCard({
         />
       )}
       <div className={`flex items-start justify-between gap-2 ${editMode ? 'pr-10' : ''}`}>
-        <span className={`inline-flex min-w-0 items-center gap-0.5 text-sm ${ownText ? 'opacity-80' : 'text-muted'}`}>
+        <span className={`inline-flex min-w-0 items-center gap-0.5 text-sm ${ownText ? (look.dark ? 'opacity-80' : '') : 'text-muted'}`}>
           {name}
           {(String(description || '').trim() || formulas.some((f) => String(f.text || '').trim())) && <HeaderInfoTip label={name} text={description} formulas={formulas} onDark={look.dark} />}
           {onOpen && <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 opacity-70" />}
         </span>
         {subDisplay != null&& subDisplay != 0&& subDisplay !== '' && (
-          <span className={`text-sm font-medium ${ownText ? 'opacity-70' : 'text-subtle'}`}>{subDisplay}</span>
+          <span className={`text-sm font-medium ${ownText ? (look.dark ? 'opacity-70' : '') : 'text-subtle'}`}>{subDisplay}</span>
         )}
       </div>
       {/* A minus on a coloured card sits on a white chip, so red still reads on a red or green card. */}

@@ -65,8 +65,8 @@ test('Total row Average of a per-order cost: per order (158), not the average of
   ];
   const avg = { pc: { mode: 'avg' }, mp: { mode: 'avg' } };
   const t = tableTotals([pc, mp], rows, ['pc', 'mp'], avg);
-  assert.equal(t.pc.raw, 138.666667); // (1106 + 158 + 400) ÷ 12 orders
-  assert.equal(t.mp.raw, 183.333333); // (1400 + 200 + 600) ÷ 12
+  assert.equal(t.pc.raw, 138.67); // (1106 + 158 + 400) ÷ 12 orders — a Total row shows 2 decimals
+  assert.equal(t.mp.raw, 183.33); // (1400 + 200 + 600) ÷ 12
   // all the same → that value
   const same = rows.map((r) => ({ cells: { pc: { ...r.cells.pc, raw: 158, total: r.cells.pc.total ? 158 * r.cells.pc.orders : undefined } } }));
   assert.equal(tableTotals([pc], same, ['pc'], { pc: { mode: 'avg' } }).pc.raw, 158);

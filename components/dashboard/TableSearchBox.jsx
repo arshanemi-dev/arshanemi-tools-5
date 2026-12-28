@@ -35,9 +35,9 @@ export default function TableSearchBox({ value = '', onChange, disabled = false 
     <form
       role="search"
       onSubmit={(e) => { e.preventDefault(); onChange(text.trim()); }}
-      className="ui-3d-track flex h-9 w-full min-w-[14rem] max-w-[22rem] shrink items-center gap-1 rounded-full border border-divider-light bg-background pl-3 pr-0.5 text-sm focus-within:border-accent"
+      className="flex h-9 w-full min-w-[14rem] max-w-[22rem] shrink items-center gap-1 rounded-full border border-divider-light bg-white pl-3 pr-0.5 text-sm focus-within:border-accent"
     >
-      <Search size={15} className="shrink-0 text-muted" aria-hidden />
+      <Search size={15} className="shrink-0 text-black" aria-hidden />
       <input
         ref={inputRef}
         type="text"
@@ -48,7 +48,7 @@ export default function TableSearchBox({ value = '', onChange, disabled = false 
         placeholder="Search this table…"
         aria-label="Search every value in this table"
         title="Finds rows with these words in any column — on every tab"
-        className="min-w-0 flex-1 bg-transparent px-1 text-foreground outline-none placeholder:text-muted disabled:opacity-50"
+        className="min-w-0 flex-1 bg-transparent px-1 text-black outline-none placeholder:text-black/60 disabled:opacity-50"
       />
       {text && (
         <button
@@ -56,7 +56,7 @@ export default function TableSearchBox({ value = '', onChange, disabled = false 
           onClick={clear}
           title="Clear the search (Esc)"
           aria-label="Clear the search"
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-foreground/10 hover:text-foreground"
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-black hover:bg-black/10"
         >
           <X size={14} />
         </button>
@@ -65,7 +65,7 @@ export default function TableSearchBox({ value = '', onChange, disabled = false 
         type="submit"
         disabled={disabled}
         title="Search now (Enter)"
-        className="ui-3d-on inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-action px-3 text-[13px] font-medium text-white hover:bg-action-hover disabled:opacity-45"
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-action px-3 text-[13px] font-medium text-white hover:bg-action-hover disabled:opacity-45"
       >
         <Search size={13} /> Search
       </button>
