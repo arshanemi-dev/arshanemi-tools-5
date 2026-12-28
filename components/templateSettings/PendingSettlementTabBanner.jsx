@@ -19,7 +19,7 @@ import { lightCardsPlan, withLightCards } from '@/lib/profitLoss/lightCards';
 // edit: Save New Version keeps it, the Version Page makes it Live.
 
 const CHANGES = [
-  { id: 'lightCards', planOf: lightCardsPlan, apply: withLightCards, text: 'Each Title Card keeps its own colour: the background becomes that colour at 20%, the text the same colour, fully dark. White cards and cards already light stay as they are.' },
+  { id: 'lightCards', planOf: lightCardsPlan, apply: withLightCards, text: 'Each Title Card keeps its own colour: the background becomes that colour at 35% (cards at 20% now go up to 35%), the text the same colour, fully dark. White cards stay as they are.' },
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
   { id: 'cancelAmount', planOf: cancelAmountPlan, apply: withCancelAmount, text: 'Cancel Amount from each marketplace’s own file: Flipkart — the Sale Amount (Rs.) of the lines whose Return Type is “Logistics Return”; Meesho — the Supplier Listed Price (Incl. GST + Commission) of the orders whose Reason for Credit Entry is “Cancelled” (a new hidden header “Supplier Listed Price” reads that column). Each replaces the column its Cancel Amount was mapped to.' },
