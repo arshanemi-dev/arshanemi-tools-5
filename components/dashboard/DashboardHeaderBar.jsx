@@ -81,7 +81,7 @@ export default function DashboardHeaderBar({
                 aria-checked={on}
                 title={title}
                 onClick={() => !on && onDateBasisChange(value)}
-                className={`h-full whitespace-nowrap rounded-full border border-transparent px-3 ${on ? 'ui-3d-on bg-[#1565c0] text-white' : 'text-black hover:bg-black/5'}`}
+                className={`h-full whitespace-nowrap rounded-full border border-transparent px-3 ${on ? 'ui-3d-on bg-footer text-white' : 'text-black hover:bg-black/5'}`}
               >
                 {label}
               </button>
@@ -94,7 +94,7 @@ export default function DashboardHeaderBar({
           type="button"
           onClick={quickOpen.onClick}
           title={`Open the ${quickOpen.label} tab — Back returns here`}
-          className="ui-3d-on inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-[#ff6b6b] px-3 text-sm font-medium text-white hover:bg-[#f25555]"
+          className="ui-3d-on inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-[rgb(255, 188, 188)] px-3 text-sm font-medium text-black hover:bg-[#f25555]"
         >
           {quickOpen.label} <ArrowUpRight size={15} />
         </button>

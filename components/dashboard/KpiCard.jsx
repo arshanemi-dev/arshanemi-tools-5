@@ -9,9 +9,8 @@ import { cardStyle } from '@/lib/profitLoss/cardStyle';
 // One title card: name + sub value on the top row, big main value below.
 // Always the full height of its slot (h-full — the cards of a line all as
 // tall as its tallest), the main value on the bottom edge.
-// A raised 3D card in its own colour (lib/profitLoss/cardStyle.js — a
-// gradient of it, a light top edge, a darker bottom edge, a shadow in its
-// colour), with a soft shine over its top half; ₹ prefix for money.
+// A flat card in its own colour (lib/profitLoss/cardStyle.js — no gradient,
+// shine or shadow); ₹ prefix for money.
 // `textColor` / `bgColor` = the card's own colours from Template Settings
 // ('#rrggbb', or nothing for the theme's). They are admin-picked data, so
 // they go in `style` (as PlatformBadge's colours do) — no class can hold
@@ -47,8 +46,6 @@ export default function KpiCard({
       className={`relative isolate flex h-full flex-col justify-between rounded-2xl border p-2.5 pb-3 text-left transition-transform duration-150 ${ownBg ? '' : 'border-divider'} ${onOpen ? 'cursor-pointer hover:-translate-y-0.5 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action' : ''}`}
       style={colors}
     >
-      {/* the shine over its top half — under the text, never in the way of a click */}
-      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-1/2 rounded-t-2xl bg-gradient-to-b from-white/25 to-transparent" />
       {editMode && (
         <ArrangeControl
           currentId={currentId}
@@ -70,9 +67,9 @@ export default function KpiCard({
         )}
       </div>
       {/* A minus on a coloured card sits on a white chip, so red still reads on a red or green card. */}
-      <div className={`text-[1.2rem] font-normal leading-tight tracking-tight [text-shadow:0_1px_1px_rgb(0_0_0/0.12)] ${neg ? (ownBg ? '' : 'text-neg') : ownText ? '' : 'text-foreground'}`}>
+      <div className={`text-[1.2rem] font-normal leading-tight tracking-tight ${neg ? (ownBg ? '' : 'text-neg') : ownText ? '' : 'text-foreground'}`}>
         {neg && ownBg
-          ? <span className="rounded-lg bg-white/90 px-1.5 text-neg [text-shadow:none]">{prefix}{mainDisplay}</span>
+          ? <span className="rounded-lg bg-white/90 px-1.5 text-neg">{prefix}{mainDisplay}</span>
           : <>{prefix}{mainDisplay === '' || mainDisplay == null ? '0' : mainDisplay}</>}
       </div>
     </div>

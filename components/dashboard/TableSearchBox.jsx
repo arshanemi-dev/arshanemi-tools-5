@@ -65,7 +65,7 @@ export default function TableSearchBox({ value = '', onChange, disabled = false 
         type="submit"
         disabled={disabled}
         title="Search now (Enter)"
-        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-action px-3 text-[13px] font-medium text-white hover:bg-action-hover disabled:opacity-45"
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-footer px-3 text-[13px] font-medium text-white hover:bg-action-hover disabled:opacity-45"
       >
         <Search size={13} /> Search
       </button>
