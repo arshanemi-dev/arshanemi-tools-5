@@ -23,6 +23,7 @@ const FILTERS = [
 const MARKETPLACE_RULES = [
   { key: 'meesho', icon: Store },
   { key: 'flipkart', icon: Store },
+  { key: 'myntra', icon: Store },
 ];
 const num = (n) => Number(n || 0).toLocaleString('en-IN');
 

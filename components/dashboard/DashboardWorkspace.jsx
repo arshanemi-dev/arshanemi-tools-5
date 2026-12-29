@@ -33,6 +33,7 @@ import { myDetailColumns, overviewShownHeaders, tabColumnDefs } from '@/lib/prof
 import { hideableColumns, withoutHidden } from '@/lib/profitLoss/hiddenColumns';
 import { meeshoOrderSlots, meeshoUploadRows } from '@/lib/profitLoss/meeshoRules';
 import { flipkartUploadRows } from '@/lib/profitLoss/flipkartRules';
+import { myntraUploadRows } from '@/lib/profitLoss/myntraRules';
 import { marketplaceCostSheet, normalizeSkuCosts, repriceRows, sheetCostChanges, staleAccountCosts, stampSkuCosts } from '@/lib/profitLoss/skuCosts';
 import { accountsMarketplace, accountsOnTab } from '@/lib/profitLoss/tabMarketplace';
 import { SIZE_KEY, sizeReader } from '@/lib/profitLoss/rowIdentity';
@@ -1129,10 +1130,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     // Flipkart: no line for a Cancelled / Returned / Return Requested order (flipkartRules.js Rule 2).
     const read = rowValueReader(config.headers || []);
     const statusHeader = (config.headers || []).find((h) => String(h.name ?? '').trim().toLowerCase() === 'status') || null;
-    const sheetRows = flipkartUploadRows(meeshoRows, {
+    const flipkartRows = flipkartUploadRows(meeshoRows, {
       statusOf: statusHeader ? (row) => read(statusHeader, row) : null,
       orderIdOf: orderIdHeader ? (row) => read(orderIdHeader, row) : null,
     });
+    // Myntra: Seller Orders Report rows only (myntraRules.js Rule 1).
+    const sheetRows = myntraUploadRows(flipkartRows, { sizeOf: readSize });
     const { keys, costs } = marketplaceCostSheet(sheetRows, skuCosts, marketplaceName, readSize, { accounts });
     try { await downloadSkuCostTemplate(keys, costs, { marketplace: marketplaceName }); }
     catch { addToast('Could not download the SKU cost template', 'error'); }
