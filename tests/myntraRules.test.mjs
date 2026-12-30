@@ -103,3 +103,47 @@ test('only Myntra’s Unsettled headers change, and nothing is added twice', () 
   const other = [row('1', 'S', {}, 'Flipkart_A')];
   assert.equal(withMyntraPaidOrders(other, { orderIdOf: (r) => r.orderId, txnOf: () => 'N' }), other);
 });
+
+test('Exchange and Lost are read from Myntra’s own columns, once per order; Net Order takes nothing off twice', async () => {
+  const text = (id, name, column) => ({ ...makeHeader({ name, type: 'text' }), id, mappedFrom: { sheetHeaders: [column] } });
+  const only = (f) => `IF(COUNT([Account Name], "Myntra*") > 0, ${f}, 1/0)`;
+  const formulas = {
+    'Myntra_Exchange': only('COUNTUNIQUE([Order-Id], [Myntra_Return Type], "*exchange*")'),
+    'Myntra_Lost': only('COUNTUNIQUE([Order-Id], [Myntra_Status], "Lost")'),
+    'Myntra_Customer Return': only('COUNTUNIQUE([Order-Id], [Myntra_Return Type], "Return")'),
+    'Myntra_Delivered': only('COUNTUNIQUE([Order-Id], [Myntra_Status], "C")'),
+    'Myntra_Net Order': '[Myntra_Delivered]-[Myntra_Customer Return]-[Myntra_Exchange]-[Myntra_Lost]',
+  };
+  const names = Object.keys(formulas);
+  const config = {
+    headers: [
+      { ...makeHeader({ name: 'Account Name', type: 'text' }), id: 'acc', fixedKey: 'accountName' },
+      text(RESERVED_HEADER_IDS.orderId, 'Order-Id', 'seller order id'), text(RESERVED_HEADER_IDS.transactionId, 'Transaction-Id', 'NEFT_Ref'),
+      text('st', 'Myntra_Status', 'order status'), text('rt', 'Myntra_Return Type', 'type'),
+      ...names.map((name) => ({ ...makeHeader({ name, type: 'formula' }), id: name, format: 'int', formula: formulas[name] })),
+    ],
+    titleCards: names.map((name) => ({ id: name, name, mainValue: { formula: `[${name}]`, format: 'int' } })),
+    tabs: [{ id: 't', name: 'T', headerIds: names, titleCardIds: names, graphIds: [] }], overviewTabs: [], graphs: [],
+  };
+  const line = (id, sku, meta, company = 'Myntra_A') => ({ ...row(id, sku, { 'seller order id': id, ...meta }, company), rowId: `${company}${id}${sku}${meta.NEFT_Ref || ''}`, orderDate: '2026-10-05', fees: {}, taxes: {}, qty: 1, status: '' });
+  const rows = [
+    line('PAYEX', 'S1', { 'order status': 'C', NEFT_Ref: 'N1', comments: 'packet_delivered' }), line('PAYEX', 'S1', { NEFT_Ref: 'N2', comments: 'exchange' }),
+    line('RETEX', 'S1', { 'order status': 'C', type: 'Return', exchange_id: '100' }), // also a Customer Return
+    line('TWO', 'S1', { 'order status': 'C', comments: 'exchange' }), line('TWO', 'S2', { 'order status': 'C', comments: 'exchange' }),
+    line('LOST', 'S1', { 'order status': 'C', 'lost date': '2026-10-20' }), line('LOSTRTO', 'S1', { 'order status': 'RTO', 'lost date': '2026-10-20' }),
+    line('PLAIN', 'S1', { 'order status': 'C', exchange_id: '' }),
+    line('OLD', 'S1', { NEFT_Ref: 'N3', comments: 'exchange' }), // its Orders Report isn't uploaded
+  ];
+  const { resolved } = await runCalculationTask('view', { config, rows, skuCosts: {}, activeTabId: 't', options: {} });
+  const card = (name) => Number(resolved.titleCardValues[name].main.raw);
+  assert.equal(card('Myntra_Exchange'), 3);
+  assert.equal(card('Myntra_Lost'), 2);
+  // Off: PAYEX, TWO, LOST — RETEX is off as a Customer Return, LOSTRTO is not Delivered.
+  assert.equal(card('Myntra_Net Order'), card('Myntra_Delivered') - card('Myntra_Customer Return') - 3);
+  for (const name of ['Myntra_Exchange', 'Myntra_Lost', 'Myntra_Net Order']) {
+    assert.equal(resolved.tableRows.reduce((a, r) => a + (Number(r.cells[name].raw) || 0), 0), card(name), `${name}: the table adds up to the card`);
+  }
+  const own = { headers: [{ id: 'x', name: 'Myntra_Exchange', formula: '5' }, { id: 'f', name: 'Flipkart_Exchange', formula: formulas.Myntra_Exchange }] };
+  assert.equal(withMyntraHeaders(own), own, 'another formula, or another marketplace, is left alone');
+  for (const name of ['Exchange', 'Lost', 'Net Order']) assert.ok(FILTER_RULES.myntra.rules.some(([n]) => n === name));
+});
