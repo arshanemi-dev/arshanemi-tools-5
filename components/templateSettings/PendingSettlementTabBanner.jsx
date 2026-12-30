@@ -8,18 +8,18 @@ import { pendingSettlementPlan, withPendingSettlementTab } from '@/lib/profitLos
 import { LOW_SETTLEMENT_TAB_TEXT, lowSettlementTabPlan, withLowSettlementTab } from '@/lib/profitLoss/lowSettlementTab';
 import { withMarketplaceHeaderLinks } from '@/lib/profitLoss/marketplaceHeaderLinks';
 import { cancelAmountPlan, withCancelAmount } from '@/lib/profitLoss/cancelAmountFix';
-import { lightCardsPlan, withLightCards } from '@/lib/profitLoss/lightCards';
+import { titleCardColorsPlan, withTitleCardColors } from '@/lib/profitLoss/titleCardColors';
 
 // Template Settings › Header — one-time tab changes, each offered while
 // there is something left to do:
 //   - Pending Settlement (lib/profitLoss/pendingSettlementTab.js)
 //   - Claim & Low Settlement (lib/profitLoss/lowSettlementTab.js)
-//   - Title Cards: light background, black text (lib/profitLoss/lightCards.js)
+//   - Title Cards: dark background, white text (lib/profitLoss/titleCardColors.js)
 // "Apply" only puts the change in the editor, as an unsaved change like any
 // edit: Save New Version keeps it, the Version Page makes it Live.
 
 const CHANGES = [
-  { id: 'lightCards', planOf: lightCardsPlan, apply: withLightCards, text: 'The text of every Title Card becomes black. A coloured background becomes that colour at 45% (cards at 20% or 35% go up to 45%; cards already at 45% keep it). White cards keep their background.' },
+  { id: 'titleCardColors', planOf: titleCardColorsPlan, apply: withTitleCardColors, text: 'Every Title Card gets the same colours: background #0F0F34 (dark navy) and white text. Only the colours change.' },
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
   { id: 'cancelAmount', planOf: cancelAmountPlan, apply: withCancelAmount, text: 'Cancel Amount from each marketplace’s own file: Flipkart — the Sale Amount (Rs.) of the lines whose Return Type is “Logistics Return”; Meesho — the Supplier Listed Price (Incl. GST + Commission) of the orders whose Reason for Credit Entry is “Cancelled” (a new hidden header “Supplier Listed Price” reads that column). Each replaces the column its Cancel Amount was mapped to.' },
