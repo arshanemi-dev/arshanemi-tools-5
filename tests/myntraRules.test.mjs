@@ -194,3 +194,38 @@ test('fees, GST, TCS and TDS: a refund is taken off, not added; other formulas a
   assert.equal(withMyntraHeaders(config).headers.filter((h) => Object.values(MYNTRA_TAX_LINES).some((f) => f.id === h.id)).length, 5);
   assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /refunds are taken off/.test(name)));
 });
+
+test('an order of two products takes both product costs and one office expense, once paid', async () => {
+  const text = (id, name, column, type = 'text') => ({ ...makeHeader({ name, type }), id, mappedFrom: { sheetHeaders: [column] } });
+  const cost = (id, name, fixedKey) => ({ ...makeHeader({ name, type: 'number' }), id, fixedKey });
+  const formula = (id, name, f) => ({ ...makeHeader({ name, type: 'formula' }), id, format: 'money', formula: f });
+  const sum = (h, ...more) => `SUM([${h}], [Transaction-Id], "<>", [Myntra_Dispatch Amount], "<>0"${more.join('')})`;
+  const config = {
+    headers: [
+      { ...makeHeader({ name: 'Account Name', type: 'text' }), id: 'acc', fixedKey: 'accountName' },
+      text(RESERVED_HEADER_IDS.orderId, 'Order-Id', 'seller order id'), text(RESERVED_HEADER_IDS.transactionId, 'Transaction-Id', 'NEFT_Ref'),
+      text('st', 'Myntra_Status', 'order status'), text('rt', 'Myntra_Return Type', 'type'), text('da', 'Myntra_Dispatch Amount', 'final amount', 'number'),
+      cost('pc', 'Product Cost', 'cogs'), cost('oe', 'Office Expense (Per Order)', 'otherExpense'),
+      formula('sp', 'Myntra_Sold Product Cost', `IF(COUNT([Account Name], "Myntra*") > 0, ${sum('Product Cost')}-${sum('Product Cost', ', [Myntra_Status], "F", "RTO"')}-${sum('Product Cost', ', [Myntra_Return Type], "Return"')}, 1/0)`),
+      formula('de', 'Myntra_Dispatched Office Expense', `IF(COUNT([Account Name], "Myntra*") > 0, ${sum('Office Expense (Per Order)')}-${sum('Office Expense (Per Order)', ', [Myntra_Status], "F"')}, 1/0)`),
+    ],
+    titleCards: [['cost', 'Sold Product Cost'], ['office', 'Dispatched Office Expense']].map(([id, n]) => ({ id, name: n, mainValue: { formula: `[Myntra_${n}]`, format: 'money' } })),
+    tabs: [{ id: 't', name: 'T', headerIds: ['sp', 'de'], titleCardIds: ['cost', 'office'], graphIds: [] }], overviewTabs: [], graphs: [],
+  };
+  let n = 0;
+  const line = (id, sku, meta) => ({ ...row(id, sku, { 'seller order id': id, ...meta }), rowId: `r${(n += 1)}`, orderDate: '2026-10-05', fees: {}, taxes: {}, qty: 1, status: 'delivered' });
+  const placed = (id, sku, more = {}) => line(id, sku, { 'order status': 'C', 'final amount': '500', ...more });
+  const paid = (id) => line(id, '—', { NEFT_Ref: 'N1' });
+  const skuCosts = { S1: { cogs: 100, otherExpense: 10 }, S2: { cogs: 200, otherExpense: 10 } };
+  const run = async (rows) => {
+    const { resolved } = await runCalculationTask('view', { config, rows, skuCosts, activeTabId: 't', options: {} });
+    return ['cost', 'office'].map((c) => Number(resolved.titleCardValues[c].main.raw));
+  };
+  assert.deepEqual(await run([placed('A', 'S1'), placed('A', 'S2'), paid('A')]), [300, 10]);
+  assert.deepEqual(await run([placed('A', 'S1'), placed('A', 'S2')]), [0, 0]); // not paid yet
+  assert.deepEqual(await run([placed('A', 'S1', { type: 'RETURN' }), placed('A', 'S2'), paid('A')]), [200, 10]); // one sent back
+  assert.deepEqual(await run([placed('A', 'S1', { 'order status': 'F' }), placed('A', 'S2'), paid('A')]), [200, 10]); // one cancelled
+  assert.deepEqual(await run([placed('A', 'S1', { 'order status': 'RTO' }), placed('A', 'S2'), paid('A')]), [200, 10]);
+  assert.deepEqual(await run([placed('A', 'S1', { NEFT_Ref: 'N1' }), placed('A', 'S1', { NEFT_Ref: 'N2' })]), [100, 10]); // one product, two payments
+  assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /2 or more products/.test(name)));
+});
