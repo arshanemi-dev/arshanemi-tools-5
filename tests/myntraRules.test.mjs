@@ -147,3 +147,50 @@ test('Exchange and Lost are read from Myntra’s own columns, once per order; Ne
   assert.equal(withMyntraHeaders(own), own, 'another formula, or another marketplace, is left alone');
   for (const name of ['Exchange', 'Lost', 'Net Order']) assert.ok(FILTER_RULES.myntra.rules.some(([n]) => n === name));
 });
+
+test('fees, GST, TCS and TDS: a refund is taken off, not added; other formulas and marketplaces stay', async () => {
+  const { MYNTRA_TAX_LINES, myntraTaxLine, withMyntraTaxLines } = await import('../lib/profitLoss/myntraRules.js');
+  // Real lines' shapes: October's columns (Logistics_Commission) and November's.
+  const sale = row('A', 'S1', { Order_Type: 'Forward', customer_paid_amt: '1050', Commission: '236', IGST_TCS: '5', TDS: '1', fixed_fee: '40', Logistics_Commission: '47.2', Tax_Rate: '5', taxable_amount: '1000', Settled_Amount: '760.8' });
+  const refund = row('A', 'S1', { Order_Type: 'Reverse', customer_paid_amt: '1050', Commission: '236', CGST_TCS: '2.5', SGST_TCS: '2.5', TDS: '1', delivery_charges: '100', total_convenience_commission: '105', Tax_Rate: '5', taxable_amount: '1000', Settled_Amount: '-913' });
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);
+  for (const [r, want] of [[sale, { fees: 283.2, feeGst: 43.2, tcs: 5, tds: 1, saleGst: 50 }], [refund, { fees: -131, feeGst: -31, tcs: -5, tds: -1, saleGst: -50 }]]) {
+    const line = myntraTaxLine(r);
+    for (const k of Object.keys(want)) near(line[k], want[k]);
+  }
+  const plain = [row('N', '', { Order_Type: 'NOD', Settled_Amount: '-964' }), { ...sale, company: 'Flipkart_A' }];
+  assert.equal(withMyntraTaxLines(plain), plain);
+
+  const text = (id, name, column, type = 'text') => ({ ...makeHeader({ name, type }), id, mappedFrom: { sheetHeaders: [column] } });
+  const formula = (id, name, f) => ({ ...makeHeader({ name, type: 'formula' }), id, format: 'money', formula: f });
+  const my = (f) => `IF(COUNT([Account Name], "Myntra*") > 0, ${f}, 1/0)`;
+  const cards = ['Total MP Fees', 'Marketplace GST In', 'TCS In', 'TDS In', 'Selling GST Out', 'Tax Ledger'];
+  const config = {
+    headers: [
+      { ...makeHeader({ name: 'Account Name', type: 'text' }), id: 'acc', fixedKey: 'accountName' },
+      text(RESERVED_HEADER_IDS.orderId, 'Order-Id', 'seller_order_id'),
+      text('se', 'Myntra_Order Wise Settlement', 'Settled_Amount', 'number'), text('da', 'Myntra_Dispatch Amount', 'customer_paid_amt', 'number'), text('ta', 'Myntra_Taxable Amount', 'taxable_amount', 'number'),
+      text('fs', 'Myntra_Forward Shipping Cost', 'no such column', 'number'), formula('sh', 'Myntra_Shipping Cost', my('SUM([Myntra_Forward Shipping Cost])')),
+      formula('mp', 'Myntra_Total MP Fees', my('SUM([Myntra_Order Wise Settlement])-SUM([Myntra_Dispatch Amount], [Myntra_Order Wise Settlement], "<>")-[Myntra_TCS In]-[Myntra_TDS In]-[Myntra_Shipping Cost]')),
+      formula('gi', 'Myntra_Marketplace GST In', '([Myntra_Total MP Fees]+[Myntra_Shipping Cost])*18/118'),
+      formula('tc', 'Myntra_TCS In', my('0-SUM([Myntra_Taxable Amount])*0.005')), formula('td', 'Myntra_TDS In', my('0-SUM([Myntra_Taxable Amount])*0.001')),
+      formula('go', 'Myntra_Selling GST Out', my('SUM([Myntra_Dispatch Amount], [Myntra_Taxable Amount], "<>")-SUM([Myntra_Taxable Amount])')),
+      formula('tl', 'Myntra_Tax Ledger', '0-[Myntra_TCS In]-[Myntra_TDS In]-[Myntra_Marketplace GST In]-[Myntra_Selling GST Out]'),
+    ],
+    titleCards: cards.map((n) => ({ id: n, name: n, mainValue: { formula: `[Myntra_${n}]`, format: 'money' } })),
+    tabs: [{ id: 't', name: 'T', headerIds: ['tl'], titleCardIds: cards, graphIds: [] }], overviewTabs: [], graphs: [],
+  };
+  const line = (r, rowId) => ({ ...r, rowId, meta: { ...r.meta, seller_order_id: r.orderId }, orderDate: '2026-10-05', fees: {}, taxes: {}, qty: 1, status: 'delivered' });
+  const { resolved } = await runCalculationTask('view', { config, rows: [line(sale, '1'), line(refund, '2')], skuCosts: {}, activeTabId: 't', options: {} });
+  const value = (n) => Number(resolved.titleCardValues[n].main.raw);
+  // Sold and sent back: only the logistics are left, with their own GST.
+  near(value('Total MP Fees'), -152.2);
+  near(value('Marketplace GST In'), -12.2);
+  for (const n of ['TCS In', 'TDS In', 'Selling GST Out']) near(value(n), 0);
+  near(value('Tax Ledger'), 12.2);
+
+  const own = { headers: [formula('tc', 'Myntra_TCS In', 'SUM([X])'), formula('mt', 'Meesho_TCS In', my('0-SUM([Myntra_Taxable Amount])*0.005'))] };
+  assert.equal(withMyntraHeaders(own), own);
+  assert.equal(withMyntraHeaders(config).headers.filter((h) => Object.values(MYNTRA_TAX_LINES).some((f) => f.id === h.id)).length, 5);
+  assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /refunds are taken off/.test(name)));
+});
