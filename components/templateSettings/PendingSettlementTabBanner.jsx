@@ -14,12 +14,12 @@ import { titleCardColorsPlan, withTitleCardColors } from '@/lib/profitLoss/title
 // there is something left to do:
 //   - Pending Settlement (lib/profitLoss/pendingSettlementTab.js)
 //   - Claim & Low Settlement (lib/profitLoss/lowSettlementTab.js)
-//   - Title Cards: dark background, white text (lib/profitLoss/titleCardColors.js)
+//   - Title Cards: blue background, white text (lib/profitLoss/titleCardColors.js)
 // "Apply" only puts the change in the editor, as an unsaved change like any
 // edit: Save New Version keeps it, the Version Page makes it Live.
 
 const CHANGES = [
-  { id: 'titleCardColors', planOf: titleCardColorsPlan, apply: withTitleCardColors, text: 'Every Title Card gets the same colours: background #0F0F34 (dark navy) and white text. Only the colours change.' },
+  { id: 'titleCardColors', planOf: titleCardColorsPlan, apply: withTitleCardColors, text: 'Every Title Card gets the same colours: background #1565C0 (blue) and white text. Only the colours change.' },
   { id: 'pending', planOf: pendingSettlementPlan, apply: withPendingSettlementTab, text: 'Show only the orders not paid yet (no Transaction-Id) and not cancelled.' },
   { id: 'low', planOf: lowSettlementTabPlan, apply: withLowSettlementTab, text: LOW_SETTLEMENT_TAB_TEXT },
   { id: 'cancelAmount', planOf: cancelAmountPlan, apply: withCancelAmount, text: 'Cancel Amount from each marketplace’s own file: Flipkart — the Sale Amount (Rs.) of the lines whose Return Type is “Logistics Return”; Meesho — the Supplier Listed Price (Incl. GST + Commission) of the orders whose Reason for Credit Entry is “Cancelled” (a new hidden header “Supplier Listed Price” reads that column). Each replaces the column its Cancel Amount was mapped to.' },
