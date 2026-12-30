@@ -229,3 +229,27 @@ test('an order of two products takes both product costs and one office expense, 
   assert.deepEqual(await run([placed('A', 'S1', { NEFT_Ref: 'N1' }), placed('A', 'S1', { NEFT_Ref: 'N2' })]), [100, 10]); // one product, two payments
   assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /2 or more products/.test(name)));
 });
+
+test('only delivered items have a product cost: not cancelled, RTO, returned, or still on the way', async () => {
+  const { withMyntraDeliveredCosts, myntraItemReader } = await import('../lib/profitLoss/myntraRules.js');
+  const line = (id, status, more = {}, sku = 'S1', company = 'Myntra_A') => ({ ...row(id, sku, { status, ...more }, company), skuCost: { cogs: 100, costGst: 5, finalCost: 105, otherExpense: 10 } });
+  const rows = [
+    line('OK', 'C'), line('CANCEL', 'F'), line('RTO', 'RTO'), line('RET', 'C', { type: 'RETURN' }), line('LOST', 'F', { 'lost date': '2026-10-09' }),
+    line('WAY', 'SH'), line('WAYPAID', 'SH', { txn: 'N1' }),
+    line('TWO', 'C'), line('TWO', 'C', { type: 'Return' }, 'S2'),
+    line('CANCEL', 'F', {}, 'S1', 'Flipkart_A'),
+  ];
+  const readers = {
+    orderIdOf: (r) => r.orderId, statusOf: (r) => r.meta.status, returnTypeOf: (r) => r.meta.type, txnOf: (r) => r.meta.txn,
+    itemOf: myntraItemReader(rows, (r) => r.orderId),
+  };
+  const out = withMyntraDeliveredCosts(rows, readers);
+  assert.deepEqual(out.filter((r) => r.skuCost.cogs === 100).map((r) => `${r.company} ${r.orderId} ${r.sku}`),
+    ['Myntra_A OK S1', 'Myntra_A LOST S1', 'Myntra_A WAYPAID S1', 'Myntra_A TWO S1', 'Flipkart_A CANCEL S1']);
+  const cancelled = out[1];
+  assert.deepEqual(cancelled.skuCost, { otherExpense: 10 }, 'office expense stays');
+  assert.equal(rows[1].skuCost.cogs, 100, 'the rows given are not changed');
+  const fine = [rows[0]];
+  assert.equal(withMyntraDeliveredCosts(fine, readers), fine);
+  assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /delivered items only/.test(name)));
+});
