@@ -908,7 +908,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // ── ingest ──────────────────────────────────────────────────────────────
   // Every upload is checked against the slot's saved headers (extracted in
   // Template Settings when its sample sheet was mapped) before it's parsed —
-  // a sheet missing columns the template expects is rejected with an error
+  // a sheet missing a column the template uses (mapped) is rejected with an error
   // instead of silently producing a table with holes in it.
   //
   // Parsing and calculation run in the worker while the upload reports progress
@@ -946,6 +946,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           .catch(() => {});
       }
       const added = [];
+      const refused = []; // files not added — named together at the end
       for (const [fileIndex, file] of [...files].entries()) {
         if (fileIndex) {
           setUploadStage((s) => s && { ...s, fileIndex, fileName: file.name });
@@ -967,11 +968,13 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           }
         } catch (error) {
           addToast(file.name + ': could not be read (' + error.message + ')', 'error');
+          refused.push(file.name);
           continue;
         }
-        if (res.empty) { addToast('No table found in ' + file.name, 'error'); continue; }
+        if (res.empty) { addToast('No table found in ' + file.name, 'error'); refused.push(file.name); continue; }
         if (!res.ok) {
           addToast(file.name + ': missing columns: ' + res.missing.join(', '), 'error');
+          refused.push(file.name);
           continue;
         }
         const fileId = crypto.randomUUID();
@@ -990,6 +993,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           });
         }
       }
+      if (refused.length && files.length > 1) addToast(`${refused.length} of ${files.length} files were NOT added: ${refused.join(', ')}`, 'error');
       if (added.length) {
         // Refused (not enough coins, past the guest limit) → its alert says
         // why and nothing from this upload is added.
