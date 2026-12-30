@@ -63,13 +63,43 @@ test('an order paid on another row is not unsettled; an unpaid one is; accounts 
   assert.equal(Number(resolved.titleCardValues.card.main.raw), 2);
 });
 
+test('“every status but F” is read as delivered with no return; an order with two items counts once, its amount in full', async () => {
+  const text = (id, name, column) => ({ ...makeHeader({ name, type: 'text' }), id, mappedFrom: { sheetHeaders: [column] } });
+  const formula = (id, name, f) => ({ ...makeHeader({ name, type: 'formula' }), id, format: 'int', formula: f });
+  const config = {
+    headers: [
+      { ...makeHeader({ name: 'Account Name', type: 'text' }), id: 'acc', fixedKey: 'accountName' },
+      text(RESERVED_HEADER_IDS.orderId, 'Order-Id', 'seller order id'), text(RESERVED_HEADER_IDS.transactionId, 'Transaction-Id', 'NEFT_Ref'),
+      text('st', 'Myntra_Status', 'order status'), text('rt', 'Myntra_Return Type', 'type'),
+      { ...makeHeader({ name: 'Myntra_Dispatch Amount', type: 'number' }), id: 'da', mappedFrom: { sheetHeaders: ['final amount'] } },
+      formula('uo', 'Myntra_Unsettled Order', 'IF(COUNT([Account Name], "Myntra*") > 0, COUNTUNIQUE([Order-Id], [Transaction-Id], "=", [Myntra_Status], "<>F"), 1/0)'),
+      formula('ua', 'Myntra_Unsettled Amount', 'IF(COUNT([Account Name], "Myntra*") > 0, SUM([Myntra_Dispatch Amount], [Transaction-Id], "=", [Myntra_Status], "<>F"), 1/0)'),
+    ],
+    titleCards: ['uo', 'ua'].map((id) => ({ id, name: id, mainValue: { formula: id === 'uo' ? '[Myntra_Unsettled Order]' : '[Myntra_Unsettled Amount]', format: 'int' } })),
+    tabs: [{ id: 't', name: 'T', headerIds: ['uo', 'ua'], titleCardIds: ['uo', 'ua'], graphIds: [] }], overviewTabs: [], graphs: [],
+  };
+  const line = (id, sku, meta) => ({ ...row(id, sku, { 'seller order id': id, 'final amount': '100', ...meta }), rowId: `${id}${sku}`, orderDate: '2026-10-05', fees: {}, taxes: {}, qty: 1, status: '' });
+  const rows = [
+    line('ONE', 'S1', { 'order status': 'C' }),
+    line('TWO', 'S1', { 'order status': 'F' }), line('TWO', 'S2', { 'order status': 'C' }), line('TWO', 'S3', { 'order status': 'C' }),
+    line('RTO', 'S1', { 'order status': 'RTO' }), line('BACK', 'S1', { 'order status': 'C', type: 'Return' }),
+    line('PAID', 'S1', { 'order status': 'C', NEFT_Ref: 'N1' }), line('ONLYRETURN', 'S1', { type: 'RTO' }),
+  ];
+  const { resolved } = await runCalculationTask('view', { config, rows, skuCosts: {}, activeTabId: 't', options: {} });
+  assert.equal(Number(resolved.titleCardValues.uo.main.raw), 2);
+  assert.equal(Number(resolved.titleCardValues.ua.main.raw), 300);
+  assert.equal(resolved.tableRows.reduce((a, r) => a + (Number(r.cells.uo.raw) || 0), 0), 2, 'the table adds up to the card');
+});
+
 test('only Myntra’s Unsettled headers change, and nothing is added twice', () => {
   const cfg = { headers: [{ id: 'a', name: 'Myntra_Unsettled Order', formula: UNSETTLED }, { id: 'b', name: 'Flipkart_Unsettled Order', formula: UNSETTLED }] };
   const out = withMyntraHeaders(cfg);
-  assert.match(out.headers[0].formula, /\[Transaction-Id\], "=", \[Myntra Paid Order\], "=", \[Myntra_Status\], "C"/);
+  assert.match(out.headers[0].formula, /\[Transaction-Id\], "=", \[Myntra Paid Order\], "=", \[Myntra Same Order\], "=", \[Myntra_Status\], "C"/);
   assert.equal(out.headers[1].formula, UNSETTLED);
   assert.equal(out.headers.filter((h) => h.id === MYNTRA_PAID_FLAG.id).length, 1);
   assert.equal(withMyntraHeaders(out), out);
+  const pending = withMyntraHeaders({ headers: [{ id: 'p', name: 'Myntra_Pending Order Id', formula: 'VALUE([Order-Id], [Transaction-Id], "=", [Myntra_Status], "<>F", [Account Name], "Myntra*")' }] });
+  assert.equal(pending.headers[0].formula, 'VALUE([Order-Id], [Transaction-Id], "=", [Myntra Paid Order], "=", [Myntra_Status], "C", [Myntra_Return Type], "=", [Account Name], "Myntra*")');
   const other = [row('1', 'S', {}, 'Flipkart_A')];
   assert.equal(withMyntraPaidOrders(other, { orderIdOf: (r) => r.orderId, txnOf: () => 'N' }), other);
 });
