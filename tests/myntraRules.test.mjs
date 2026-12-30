@@ -147,3 +147,47 @@ test('Exchange and Lost are read from Myntra’s own columns, once per order; Ne
   assert.equal(withMyntraHeaders(own), own, 'another formula, or another marketplace, is left alone');
   for (const name of ['Exchange', 'Lost', 'Net Order']) assert.ok(FILTER_RULES.myntra.rules.some(([n]) => n === name));
 });
+
+test('Shipping Cost: the return charge with GST, old and new column names, as a minus; no forward cost beside it', async () => {
+  const { myntraReturnShipping, myntraShippingSetup, withMyntraShipping } = await import('../lib/profitLoss/myntraRules.js');
+  const paid = (id, meta, company) => row(id, 'S1', { 'seller order id': id, Settled_Amount: '-500', ...meta }, company);
+  assert.equal(myntraReturnShipping(paid('A', { Shipping_Fee: '100', Logistics_Commission: '118' })), 118);
+  assert.equal(myntraReturnShipping(paid('A', { delivery_charges: '182.0', total_convenience_commission: '191.1' })), 191.1);
+  assert.equal(myntraReturnShipping(paid('A', { delivery_charges: '100', fixed_fee: '100', total_convenience_commission: '236' })), 118, 'only its share of the fees');
+  assert.equal(myntraReturnShipping(paid('A', { delivery_charges: '0', fixed_fee: '30', total_convenience_commission: '35.4' })), 0);
+  assert.equal(myntraReturnShipping(paid('A', { delivery_charges: '182', total_convenience_commission: '191.1', Settled_Amount: '' })), 0, 'a copy on another item');
+
+  const headers = [
+    { ...makeHeader({ name: 'Myntra_Forward Shipping Cost', type: 'number' }), id: 'fw' },
+    { ...makeHeader({ name: 'Myntra_Return Shipping Cost', type: 'number' }), id: 'rv' },
+  ];
+  const setup = myntraShippingSetup(headers);
+  assert.deepEqual(setup, { returnId: 'rv', forwardId: 'fw' });
+  assert.equal(myntraShippingSetup([headers[0], { ...headers[1], mappedFrom: { sheetHeaders: ['delivery_charges'] } }]), null, 'mapped in Template Settings: left alone');
+  const rows = [
+    paid('A', {}), paid('A', { delivery_charges: '182', total_convenience_commission: '191.1' }), paid('B', {}),
+    paid('A', { delivery_charges: '182', total_convenience_commission: '191.1' }, 'Flipkart_A'),
+  ];
+  const out = withMyntraShipping(rows, setup, { orderIdOf: (r) => r.orderId });
+  assert.deepEqual(out[0].fixedValues, { fw: '' });
+  assert.deepEqual(out[1].fixedValues, { rv: -191.1, fw: '' });
+  assert.equal(out[2], rows[2]);
+  assert.equal(out[3], rows[3]);
+
+  const config = {
+    headers: [
+      { ...makeHeader({ name: 'Account Name', type: 'text' }), id: 'acc', fixedKey: 'accountName' },
+      { ...makeHeader({ name: 'Order-Id', type: 'text' }), id: RESERVED_HEADER_IDS.orderId, mappedFrom: { sheetHeaders: ['seller order id'] } },
+      { ...headers[0], mappedFrom: { sheetHeaders: ['fwd'] } }, headers[1],
+      { ...makeHeader({ name: 'Myntra_Shipping Cost', type: 'formula' }), id: 'sc', formula: 'SUM([Myntra_Forward Shipping Cost])+SUM([Myntra_Return Shipping Cost])' },
+    ],
+    titleCards: [{ id: 'c', name: 'c', mainValue: { formula: '[Myntra_Shipping Cost]', format: 'money' } }],
+    tabs: [{ id: 't', name: 'T', headerIds: ['sc'], titleCardIds: ['c'], graphIds: [] }], overviewTabs: [], graphs: [],
+  };
+  const full = [
+    paid('A', { fwd: '-40' }), paid('A', { delivery_charges: '182', total_convenience_commission: '191.1' }), paid('B', { fwd: '-40' }),
+  ].map((r, i) => ({ ...r, rowId: `r${i}`, orderDate: '2026-10-05', fees: {}, taxes: {}, qty: 1, status: '' }));
+  const { resolved } = await runCalculationTask('view', { config, rows: full, skuCosts: {}, activeTabId: 't', options: {} });
+  assert.equal(Math.round(Number(resolved.titleCardValues.c.main.raw) * 100) / 100, -231.1, 'A: return only; B: its forward');
+  assert.ok(FILTER_RULES.myntra.rules.some(([n]) => /^Shipping Cost/.test(n)));
+});
