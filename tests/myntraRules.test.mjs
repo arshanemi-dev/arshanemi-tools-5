@@ -253,3 +253,16 @@ test('only delivered items have a product cost: not cancelled, RTO, returned, or
   assert.equal(withMyntraDeliveredCosts(fine, readers), fine);
   assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /delivered items only/.test(name)));
 });
+
+test('Tax Ledger is not part of Myntra’s P&L; its own header, and other marketplaces, stay', () => {
+  const f = (name, formula) => ({ id: name, name, type: 'formula', formula });
+  const config = { headers: [
+    f('Myntra_Order Wise P&L', '[Myntra_P&L Before Tax] + [Myntra_Tax Ledger]'),
+    f('Myntra_Tax Ledger', '0-[Myntra_TCS In]'),
+    f('Meesho_Order Wise P&L', '[Meesho_P&L Before Tax]+[Meesho_Tax Ledger]'),
+  ] };
+  assert.deepEqual(withMyntraHeaders(config).headers.map((h) => h.formula), ['[Myntra_P&L Before Tax]', '0-[Myntra_TCS In]', '[Meesho_P&L Before Tax]+[Meesho_Tax Ledger]']);
+  const own = { headers: [f('Myntra_Order Wise P&L', '[Myntra_P&L Before Tax]-5')] };
+  assert.equal(withMyntraHeaders(own), own, 'a formula changed in Template Settings is used as it is');
+  assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /Tax Ledger is not counted/.test(name)));
+});
