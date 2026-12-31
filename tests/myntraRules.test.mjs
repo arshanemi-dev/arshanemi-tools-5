@@ -266,3 +266,35 @@ test('Tax Ledger is not part of Myntra’s P&L; its own header, and other market
   assert.equal(withMyntraHeaders(own), own, 'a formula changed in Template Settings is used as it is');
   assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /Tax Ledger is not counted/.test(name)));
 });
+
+test('picked dates count only orders placed in them; Banking goes by the payment date', async () => {
+  const { withMyntraOrderDates } = await import('../lib/profitLoss/myntraRules.js');
+  const text = (id, name, column, type = 'text') => ({ ...makeHeader({ name, type }), id, mappedFrom: { sheetHeaders: [column] } });
+  const config = {
+    headers: [
+      { ...makeHeader({ name: 'Account Name', type: 'text' }), id: 'acc', fixedKey: 'accountName' },
+      text(RESERVED_HEADER_IDS.orderId, 'Order-Id', 'seller order id'), text('se', 'Settled', 'Settled_Amount', 'number'),
+      text('dur', 'Transaction Durations', 'no such column'),
+    ],
+    titleCards: [{ id: 'sum', name: 'S', mainValue: { formula: 'SUM([Settled])', format: 'money' } }],
+    tabs: [{ id: 't', name: 'T', headerIds: ['se'], titleCardIds: ['sum'], graphIds: [] }], overviewTabs: [], graphs: [],
+  };
+  let n = 0;
+  const line = (id, orderDate, settlementDate, amount, company = 'Myntra_A') => ({ ...row(id, amount ? '—' : 'S1', { 'seller order id': id, Settled_Amount: amount }, company), rowId: `r${(n += 1)}`, orderDate, settlementDate, fees: {}, taxes: {}, qty: 1, status: 'delivered' });
+  const rows = [
+    line('OCT', '2026-10-30', null, ''), line('OCT', null, '2026-11-20', '100'), // October's order, paid in November, on a row of its own
+    line('SEP', null, '2026-10-05', '1000'), // in no Seller Orders Report
+    line('', null, '2026-10-06', '7'), // no Order-Id: as before
+    line('SEP', null, '2026-10-05', '20', 'Flipkart_A'), // another marketplace: as before
+  ];
+  const run = async (options) => Number((await runCalculationTask('view', { config, rows, skuCosts: {}, activeTabId: 't', options })).resolved.titleCardValues.sum.main.raw);
+  const october = { dateFrom: '2026-10-01', dateTo: '2026-10-31' };
+  assert.equal(await run({ ...october, dateBasis: 'settlement' }), 127);
+  assert.equal(await run({ ...october, dateBasis: 'order' }), 127);
+  assert.equal(await run({ dateFrom: '2026-11-01', dateTo: '2026-11-30' }), 0);
+  assert.equal(await run({ ...october, dateBasis: 'payment' }), 1027, 'Banking: the day it was paid');
+  assert.equal(await run({}), 1127, 'no dates picked: every payment');
+  const fine = [rows[0]];
+  assert.equal(withMyntraOrderDates(fine, { orderIdOf: (r) => r.orderId }), fine);
+  assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /placed in the dates you pick/.test(name)));
+});
