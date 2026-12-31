@@ -28,6 +28,27 @@ function Step({ state, title, detail, children }) {
   );
 }
 
+// Many files at once: how many of each type were added, which were not and why.
+function FilesReport({ report }) {
+  const { total, types, refused, repeated } = report;
+  const added = total - refused.length - repeated.length;
+  return (
+    <div className="mt-5 max-h-60 space-y-2 overflow-y-auto rounded-lg bg-card p-3 text-[13px]">
+      <p className="font-semibold text-foreground">{count(added)} of {count(total)} files added</p>
+      {types.length > 0 && <p className="text-muted">{types.map((t) => `${t.name}: ${count(t.count)}`).join(' · ')}</p>}
+      {repeated.length > 0 && <p className="break-words text-muted">Same file picked twice, used once: {repeated.join(', ')}</p>}
+      {refused.length > 0 && (
+        <div className="text-neg">
+          <p className="font-medium">Not added ({count(refused.length)}):</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {refused.map((f, i) => <li key={`${f.name}${i}`} className="break-words">{f.name}: {f.why}</li>)}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // What an upload is doing, step by step, while it does it — reading the
 // file(s), (when uploads cost coins) charging for it, adding the rows to the
 // dashboard, then (signed in) saving them to the account in parts. `stage` =
@@ -48,19 +69,22 @@ export default function UploadProgress({ stage, saving, signedIn, billed = false
   const adding = step === 'adding';
   const failed = step === 'saving' && saving?.phase === 'failed';
   const saved = step === 'done' || (step === 'saving' && saving?.phase === 'saved');
+  const none = step === 'none'; // many files, not one added
+  const report = stage.report || null;
   const inParts = step === 'saving' && saving && saving.total > 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Upload progress">
       <div className="mx-4 w-full max-w-md rounded-2xl bg-background p-6 shadow-2xl">
-        <h3 className="text-base font-semibold text-foreground">{saved ? 'Upload complete' : failed ? 'Rows not saved yet' : 'Uploading your sheet'}</h3>
+        <h3 className="text-base font-semibold text-foreground">{none ? 'No file was added' : saved ? 'Upload complete' : failed ? 'Rows not saved yet' : 'Uploading your sheet'}</h3>
         <p className="mt-1 text-[13px] text-muted">
-          {failed ? 'The rows are on your dashboard, but saving them to your account stopped.'
+          {none ? 'Nothing was changed. See why below.'
+            : failed ? 'The rows are on your dashboard, but saving them to your account stopped.'
             : saved ? (signedIn ? 'Your rows are on the dashboard and saved to your account.' : 'Your rows are on the dashboard.')
             : 'Large sheets take a moment — please keep this tab open.'}
         </p>
 
-        <ol className="mt-5 space-y-4">
+        {!none && <ol className="mt-5 space-y-4">
           <Step
             state={reading ? 'active' : 'done'}
             title={fileCount > 1 ? `Reading the files (${Math.min(fileIndex + 1, fileCount)} of ${fileCount})` : 'Reading the file'}
@@ -97,7 +121,15 @@ export default function UploadProgress({ stage, saving, signedIn, billed = false
               )}
             </Step>
           )}
-        </ol>
+        </ol>}
+
+        {report && !reading && <FilesReport report={report} />}
+
+        {report && (saved || none) && (
+          <div className="mt-6 flex justify-end">
+            <button type="button" onClick={onHide} className="rounded-lg bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-action-hover">Close</button>
+          </div>
+        )}
 
         {step === 'saving' && !saved && (
           <div className="mt-6 flex justify-end gap-3">

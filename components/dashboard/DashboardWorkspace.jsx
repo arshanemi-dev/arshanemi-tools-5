@@ -7,7 +7,6 @@ import { Loader2 } from 'lucide-react';
 import { useLiveTemplates } from '@/lib/profitLoss/useLiveTemplates';
 import { readAnyFile } from '@/lib/sheet/readAnyFile';
 import { downloadSkuCostTemplate } from '@/lib/sheet/skuCostTemplate';
-import { rowOverrideFor } from '@/lib/sheet/rowOverride';
 import { effectiveConfig, readingConfig } from '@/lib/profitLoss/effectiveConfig';
 import { isShown } from '@/lib/profitLoss/headerGroups';
 import { accountInMarketplace, marketplaceBrands, pickedBrand, userBrands } from '@/lib/profitLoss/brands';
@@ -62,6 +61,7 @@ import DetailsTable from './DetailsTable';
 import NoMarketplaces from './NoMarketplaces';
 import NoTemplateTabBar from './NoTemplateTabBar';
 import TemplatesLoadError from './TemplatesLoadError';
+import { orderUploads } from '@/lib/profitLoss/sortUpload';
 import UploadProgress, { SavingRowsLine } from './UploadProgress';
 import TitleCardDrillBar from './TitleCardDrillBar';
 import { TitleCardLinkContext } from './titleCardLink';
@@ -911,6 +911,11 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
   // a sheet missing a column the template uses (mapped) is rejected with an error
   // instead of silently producing a table with holes in it.
   //
+  // Any number of files of any type, on any button: each goes to its own type
+  // (lib/profitLoss/sortUpload.js), and all of them are added in one go — so
+  // they are joined first, then saved once. `uploadStage.report` lists what
+  // was added, what was not and why, and files picked twice.
+  //
   // Parsing and calculation run in the worker while the upload reports progress
   // in a progress window (UploadProgress): `uploadStage` is the step it is
   // on, set — and painted (nextPaint) — BEFORE each piece of work starts.
@@ -930,9 +935,11 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
     setUploadStage({ step: 'reading', fileIndex: 0, fileCount: files.length, fileName: files[0]?.name || '', rows: 0 });
     await nextPaint();
     let landed = false;
+    let stopped = false; // the coins were refused — that alert says why
+    let report = null;
     try {
-      const slotDef = (writeConfig.fileSlots || []).find((s) => s.id === slotId);
-      const rowOverride = rowOverrideFor(slotDef);
+      const slots = writeConfig.fileSlots || [];
+      const others = templates.filter((t) => t.id !== activeMarketplace?.id).map((t) => ({ name: t.marketplaceName || t.config?.marketplace?.name || t.name, slots: t.config?.fileSlots || [] }));
       const marketplaceName = config.marketplace?.name || 'Marketplace';
       const tag = { brand, company: `${marketplaceName}_${brand}` };
       // Record this Marketplace x Brand combo in the backend the moment it's
@@ -945,55 +952,66 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
           .then(({ ok, data }) => { if (ok && data?.company) setSavedCompanies((prev) => [...prev.filter((c) => c.id !== data.company.id), data.company]); })
           .catch(() => {});
       }
-      const added = [];
-      const refused = []; // files not added — named together at the end
+      const many = files.length > 1;
+      const read = []; // files that fit, each with its own type
+      const refused = []; // { name, why }
+      const repeated = []; // the very same file picked twice
+      const prints = new Set();
       for (const [fileIndex, file] of [...files].entries()) {
         if (fileIndex) {
           setUploadStage((s) => s && { ...s, fileIndex, fileName: file.name });
           await nextPaint();
         }
-        setDebugFile(file);
-        setDebugSlotId(slotId);
         let res;
         try {
-          const options = { slotDef, config: writeConfig, tag, fileName: file.name }; // written the picked marketplace's way
-          if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-            // PDF.js already uses its own worker; only the mapping goes to ours.
-            const workbook = await readAnyFile(file, rowOverride);
-            res = workbook.sheetNames.length
-              ? await calculations.run('ingest', { workbook, options })
-              : { ok: false, empty: true };
-          } else {
-            res = await calculations.run('upload', { file, override: rowOverride, options });
-          }
+          // PDF.js already uses its own worker; only the mapping goes to ours.
+          const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+          res = await calculations.run('sortUpload', {
+            file: isPdf ? null : file, workbook: isPdf ? await readAnyFile(file, null) : null, fileName: file.name,
+            slots, clickedId: slotId, config: writeConfig, tag, others,
+          });
         } catch (error) {
-          addToast(file.name + ': could not be read (' + error.message + ')', 'error');
-          refused.push(file.name);
-          continue;
+          res = { ok: false, why: `Could not be read (${error.message})` };
         }
-        if (res.empty) { addToast('No table found in ' + file.name, 'error'); refused.push(file.name); continue; }
         if (!res.ok) {
-          addToast(file.name + ': missing columns: ' + res.missing.join(', '), 'error');
-          refused.push(file.name);
+          refused.push({ name: file.name, why: res.why });
+          if (!many) addToast(`${file.name}: ${res.why}`, 'error');
           continue;
         }
+        if (res.print && prints.has(res.print)) { repeated.push(file.name); continue; }
+        if (res.print) prints.add(res.print);
+        setDebugFile(file);
+        setDebugSlotId(res.slotId);
+        read.push({ ...res, name: file.name, modified: file.lastModified || 0 });
+      }
+      const added = [];
+      for (const f of orderUploads(read, slots)) {
         const fileId = crypto.randomUUID();
-        for (const part of res.parts) {
+        for (const part of f.parts) {
           // Every row is added — no date filter at upload.
           const partRows = part.rows;
           if (!partRows?.length) continue;
           added.push({
             id: `${fileId}:${part.sheetName}`,
-            slotId,
+            slotId: f.slotId,
             // one merge source per sheet — sheets of one file match by Order Id like separate files
-            mergeKey: res.parts.length > 1 ? `${slotId}::${part.sheetName}` : slotId,
-            fileName: res.parts.length > 1 ? `${file.name} › ${part.sheetName}` : file.name,
+            mergeKey: f.parts.length > 1 ? `${f.slotId}::${part.sheetName}` : f.slotId,
+            fileName: f.parts.length > 1 ? `${f.name} › ${part.sheetName}` : f.name,
             platform: part.platform,
             rows: partRows,
           });
         }
       }
-      if (refused.length && files.length > 1) addToast(`${refused.length} of ${files.length} files were NOT added: ${refused.join(', ')}`, 'error');
+      const typeName = (id) => { const slot = slots.find((s) => s.id === id); return slot?.label || slot?.name || 'File'; };
+      const hasRows = (f) => f.parts.some((x) => x.rows?.length);
+      report = many ? {
+        total: files.length,
+        types: slots.map((s) => ({ name: typeName(s.id), count: read.filter((f) => f.slotId === s.id && hasRows(f)).length })).filter((t) => t.count),
+        refused: [...refused, ...read.filter((f) => !hasRows(f)).map((f) => ({ name: f.name, why: 'It has no rows' }))],
+        repeated,
+      } : null;
+      if (!many && read.length && read[0].slotId !== slotId && slotId) addToast(`${read[0].name} is a ${typeName(read[0].slotId)} — added there`);
+      setUploadStage((s) => s && { ...s, report });
       if (added.length) {
         // Refused (not enough coins, past the guest limit) → its alert says
         // why and nothing from this upload is added.
@@ -1005,7 +1023,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         const billing = await checkUpload({
           rows: newRows, existingRows: canonicalRows, savedCompanies: savedCompanies.map((c) => c.company), company: tag.company,
         });
-        if (!billing.ok) return;
+        if (!billing.ok) { stopped = true; return; }
         const coinsUsed = billing.charge?.coins || 0;
         if (billing.charge) setUploadStage((s) => s && { ...s, charged: chargeSummary(billing.charge) });
         // The price an order is uploaded at: its SKU's default costs as they
@@ -1036,19 +1054,22 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       setBusy(false);
       // Rows went in: on to saving them (signed in), else that's it. Nothing
       // went in (every file was turned down — the toasts say why): no window.
-      setUploadStage((s) => (s && landed ? { ...s, step: loggedIn ? 'saving' : 'done' } : null));
+      // Many files and none fitted: the window stays and says why.
+      setUploadStage((s) => (s && landed ? { ...s, step: loggedIn ? 'saving' : 'done' } : s && report && !stopped ? { ...s, step: 'none' } : null));
     }
-  }, [addToast, config, writeConfig, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader]);
+  }, [addToast, config, writeConfig, templates, activeMarketplace, brand, loggedIn, fitDateRangeTo, templatesChecked, skuCosts, resetRowSave, calculations, restoring, restoreError, merged.pending, merged.error, uploadBilled, checkUpload, canonicalRows, savedCompanies, sizeHeader]);
 
   // The window closes by itself a moment after its last step is done — a
   // failed save keeps it open (it offers Try again), and so does one still
   // running.
+  // Many files: it stays until closed, so its list can be read (unless hidden).
+  const keepWindow = !!uploadStage?.report && !uploadStage.hidden;
   const uploadDone = uploadStage?.step === 'done' || (uploadStage?.step === 'saving' && rowSave?.phase === 'saved');
   useEffect(() => {
-    if (!uploadDone) return undefined;
+    if (!uploadDone || keepWindow) return undefined;
     const t = setTimeout(() => setUploadStage(null), 1400);
     return () => clearTimeout(t);
-  }, [uploadDone]);
+  }, [uploadDone, keepWindow]);
 
   // A cost edited — typed in a box, filled down, or brought by an uploaded
   // SKU Cost sheet (`edit` = { before, after } from useSkuCosts, undefined
@@ -1642,7 +1663,7 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
         saving={rowSave}
         signedIn={loggedIn}
         billed={uploadBilled}
-        onHide={() => setUploadStage((s) => (rowSave?.phase === 'failed' ? null : s && { ...s, hidden: true }))}
+        onHide={() => setUploadStage((s) => (rowSave?.phase === 'failed' || uploadDone || s?.step === 'none' ? null : s && { ...s, hidden: true }))}
         onRetry={retryRowSave}
       />
 

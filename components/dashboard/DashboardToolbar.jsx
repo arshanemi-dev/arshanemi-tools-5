@@ -60,6 +60,18 @@ export default function DashboardToolbar({
             <BrandPicker brands={brands} value={brand} onChange={onBrandChange} onCreate={onCreateBrand} canCreate={canCreateBrand} onCreateBlocked={onCreateBrandBlocked} />
             <span className="mx-1 h-6 w-px bg-divider" />
 
+            {/* Any number of files of any type at once — each goes to its own type (sortUpload.js). */}
+            {slots.length > 1 && (
+              <FileIconButton
+                icon={Upload}
+                label="All Files"
+                title={uploadsReady ? 'Pick all your files together, any type — each one is put in its own place' : 'Pick or create a brand first'}
+                accept={ACCEPT}
+                multiple
+                onFiles={(files) => onUpload(null, files)}
+                disabled={busy || !uploadsReady}
+              />
+            )}
             {slots.map((slot) => (
               <FileIconButton
                 key={slot.id}
