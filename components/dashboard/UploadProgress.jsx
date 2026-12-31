@@ -30,13 +30,21 @@ function Step({ state, title, detail, children }) {
 
 // Many files at once: how many of each type were added, which were not and why.
 function FilesReport({ report }) {
-  const { total, types, refused, repeated } = report;
-  const added = total - refused.length - repeated.length;
+  const { total, types, refused, repeated, noOrder = [] } = report;
+  const added = total - refused.length - repeated.length - noOrder.length;
   return (
     <div className="mt-5 max-h-60 space-y-2 overflow-y-auto rounded-lg bg-card p-3 text-[13px]">
       <p className="font-semibold text-foreground">{count(added)} of {count(total)} files added</p>
       {types.length > 0 && <p className="text-muted">{types.map((t) => `${t.name}: ${count(t.count)}`).join(' · ')}</p>}
       {repeated.length > 0 && <p className="break-words text-muted">Same file picked twice, used once: {repeated.join(', ')}</p>}
+      {noOrder.length > 0 && (
+        <div className="text-muted">
+          <p className="font-medium">No orders in it ({count(noOrder.length)}):</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {noOrder.map((f, i) => <li key={`${f.name}${i}`} className="break-words">{f.name}: {f.why}</li>)}
+          </ul>
+        </div>
+      )}
       {refused.length > 0 && (
         <div className="text-neg">
           <p className="font-medium">Not added ({count(refused.length)}):</p>

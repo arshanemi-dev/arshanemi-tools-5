@@ -1007,10 +1007,12 @@ export default function DashboardWorkspace({ canManageTemplates = false }) {
       report = many ? {
         total: files.length,
         types: slots.map((s) => ({ name: typeName(s.id), count: read.filter((f) => f.slotId === s.id && hasRows(f)).length })).filter((t) => t.count),
-        refused: [...refused, ...read.filter((f) => !hasRows(f)).map((f) => ({ name: f.name, why: 'It has no rows' }))],
+        refused,
+        noOrder: read.filter((f) => !hasRows(f)).map((f) => ({ name: f.name, why: f.note })),
         repeated,
       } : null;
       if (!many && read.length && read[0].slotId !== slotId && slotId) addToast(`${read[0].name} is a ${typeName(read[0].slotId)} — added there`);
+      if (!many && read.length && !hasRows(read[0])) addToast(`${read[0].name}: ${read[0].note}`, 'error');
       setUploadStage((s) => s && { ...s, report });
       if (added.length) {
         // Refused (not enough coins, past the guest limit) → its alert says
