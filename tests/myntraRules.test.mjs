@@ -298,3 +298,42 @@ test('picked dates count only orders placed in them; Banking goes by the payment
   assert.equal(withMyntraOrderDates(fine, { orderIdOf: (r) => r.orderId }), fine);
   assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /placed in the dates you pick/.test(name)));
 });
+
+test('two products, one sent back: each has its own payment, cost and Dispatch Amount; P&L adds up', async () => {
+  const text = (id, name, column, type = 'text') => ({ ...makeHeader({ name, type }), id, mappedFrom: { sheetHeaders: [column] } });
+  const formula = (id, name, f) => ({ ...makeHeader({ name, type: 'formula' }), id, format: 'money', formula: `IF(COUNT([Account Name], "Myntra*") > 0, ${f}, 1/0)` });
+  const cost = (more = '') => `SUM([Product Cost], [Transaction-Id], "<>", [Myntra_Dispatch Amount], "<>0"${more})`;
+  const config = {
+    headers: [
+      { ...makeHeader({ name: 'Account Name', type: 'text' }), id: 'acc', fixedKey: 'accountName' },
+      text(RESERVED_HEADER_IDS.orderId, 'Order-Id', 'seller order id'), text(RESERVED_HEADER_IDS.transactionId, 'Transaction-Id', 'NEFT_Ref'),
+      text('st', 'Myntra_Status', 'order status'), text('rt', 'Myntra_Return Type', 'type'), text('se', 'Myntra_Order Wise Settlement', 'Settled_Amount', 'number'),
+      { ...text('da', 'Myntra_Dispatch Amount', 'final amount', 'number'), mappedFrom: { sheetHeaders: ['final amount', 'customer_paid_amt'] } },
+      { ...makeHeader({ name: 'Product Cost', type: 'number' }), id: 'pc', fixedKey: 'cogs' },
+      formula('sp', 'Myntra_Sold Product Cost', `${cost()}-${cost(', [Myntra_Status], "F", "RTO"')}-${cost(', [Myntra_Return Type], "Return"')}`),
+      { ...formula('pl', 'Myntra_P&L Before EXP', ''), formula: 'IF(COUNT([Myntra_Order Wise Settlement]) > 0, SUM([Myntra_Order Wise Settlement])-[Myntra_Sold Product Cost], 1/0)' },
+      formula('ra', 'Myntra_Return Amount', '0-SUM([Myntra_Dispatch Amount], [Myntra_Return Type], "Return")'),
+      formula('cr', 'Myntra_Customer Return', 'COUNTUNIQUE([Order-Id], [Myntra_Return Type], "Return")'),
+    ],
+    titleCards: [['pl', '[Myntra_P&L Before EXP]'], ['sp', '[Myntra_Sold Product Cost]'], ['da', 'SUM([Myntra_Dispatch Amount])'], ['ra', '[Myntra_Return Amount]'], ['cr', '[Myntra_Customer Return]']]
+      .map(([id, f]) => ({ id, name: id, mainValue: { formula: f, format: 'money' } })),
+    tabs: [{ id: 't', name: 'T', headerIds: ['pl'], titleCardIds: ['pl', 'sp', 'da', 'ra', 'cr'], graphIds: [] }], overviewTabs: [], graphs: [],
+  };
+  let n = 0;
+  const line = (sku, meta, id = 'A') => ({ ...row(id, sku, { 'seller order id': id, ...meta }), rowId: `r${(n += 1)}`, orderDate: '2026-10-05', fees: {}, taxes: {}, qty: 1, status: 'delivered' });
+  const back = { type: 'Return', seller_sku_code: 'S2', order_line_id: 'L2' }; // S2's return — joined to every line, as the merge does
+  const rows = [
+    line('S1', { 'order line id': 'L1', 'order status': 'C', 'final amount': '500', ...back }),
+    line('S2', { 'order line id': 'L2', 'order status': 'C', 'final amount': '600', ...back }),
+    line('S2', { ...back, order_line_id: 'L1', NEFT_Ref: 'N1', Settled_Amount: '400', customer_paid_amt: '500', Order_Type: 'Forward' }),
+    line('S2', { ...back, NEFT_Ref: 'N1', Settled_Amount: '450', customer_paid_amt: '600', Order_Type: 'Forward' }),
+    line('S2', { ...back, NEFT_Ref: 'N2', Settled_Amount: '-520', customer_paid_amt: '600', Order_Type: 'Reverse' }),
+    line('S3', { 'order line id': 'L3', 'order status': 'F', 'final amount': '900' }, 'CANCELLED'),
+  ];
+  const { resolved } = await runCalculationTask('view', { config, rows, skuCosts: { S1: { cogs: 100 }, S2: { cogs: 200 }, S3: { cogs: 300 } }, activeTabId: 't', options: {} });
+  const value = (id) => Number(resolved.titleCardValues[id].main.raw);
+  assert.deepEqual(['sp', 'pl', 'da', 'ra', 'cr'].map(value), [100, 230, 1100, -600, 1]);
+  assert.equal(resolved.tableRows.reduce((sum, r) => sum + (Number(r.cells.pl.raw) || 0), 0), 230, 'the table adds up to the card');
+  assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /each by itself/.test(name)));
+  assert.ok(FILTER_RULES.myntra.rules.some(([name]) => /Net Sales/.test(name)));
+});
