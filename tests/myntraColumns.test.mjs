@@ -66,11 +66,15 @@ test('other marketplaces are read as before', () => {
   assert.deepEqual(columns('Myntra'), ['delivery_charges', 'Shipping_Fee']);
 });
 
-test('a file of NOD lines only says so, with the amount; the rule is on the Rules page', async () => {
+test('a file of NOD lines only is added: each line kept, with no order', async () => {
   const slot = slotOf([]);
-  const res = await sortUpload({ file: new File([`${NEW.join(',')}\n,N1,-7002,,,\n,N2,-964.5,,,\n`], 'e.csv'), fileName: 'e.csv', slots: [slot], config: configs(slot).write });
-  assert.equal(res.ok, true);
-  assert.match(res.note, /2 lines, −₹7,966.5\)/);
-  assert.equal((await upload(slot, NEW, LINE)).res.note, null);
+  const file = () => new File([`${NEW.join(',')}\n,N1,-7002,,,\n,N2,-964.5,,,\n`], 'e.csv');
+  const read = () => sortUpload({ file: file(), fileName: 'e.csv', slots: [slot], config: configs(slot).write });
+  const [a, b] = [await read(), await read()];
+  assert.equal(a.note, null);
+  const ids = (r) => r.parts[0].rows.map((x) => x.orderId);
+  assert.equal(new Set(ids(a)).size, 2);
+  assert.ok(ids(a).every((id) => id.startsWith('NONORDER:')));
+  assert.deepEqual(ids(a), ids(b)); // the same lines again: the same ids
   assert.ok(FILTER_RULES.myntra.rules.some(([n]) => /before and after November/.test(n)));
 });
